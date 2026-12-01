@@ -130,7 +130,7 @@ There is no failing. A crash puts the plane straight back in the air at the star
 | 3 | Up to the Clock Tower | Bakery roof on Market Street, through Mill Lane to the millpond | Clock tower balcony |
 | 4 | Classroom Window Escape | A desk in the upstairs classroom of Linden Primary | A friend's backpack at the bus stop on Linden Lane |
 | 5 | Lantern Night | The clock tower balcony, at dusk | The lantern raft on the river, past the old bridge |
-| 6 | Open House Day | An attic bedroom on Rowan Row | The cat's rug by the cottage fireplace |
+| 6 | Open House Day | The treehouse by the river on Rowan Row | The cat's rug by the cottage fireplace |
 | 7 | Willow Close | A treehouse at the top of Willow Close | Biscuit the dog's bed in the den |
 | 8 | The Grand Tour | The roof of Skyline Apartments, north of the school | Grandpa's rowing boat on the river |
 
@@ -172,14 +172,17 @@ There is no failing. A crash puts the plane straight back in the air at the star
 - The festival decor (`decor = "lantern_festival"`) adds floating river lanterns, lantern posts along the bridge and the lantern raft. Touching the edge of the target at deck height (a raft or jetty) hops up onto it as a landing.
 - `time_of_day = "dusk"` switches the lighting through `TownBuilder.set_time_of_day()`.
 
-**Open House Day:** a flight through the houses of Rowan Row, a garden street behind the east side of Market Street (`TownBuilder._rowan_row()`). It takes about 7 s along the line.
-- Out the attic's gable window, in through the bedroom's open window, through the doorway into the study and out the back.
+**Open House Day:** a flight through the nine houses of Rowan Row, a garden street behind the east side of Market Street that runs from the river up to the town square (`TownBuilder._rowan_row()`). It takes about 13.5 s along the line.
+- From the treehouse by the river, in through the attic's north gable window and out the south one, in through the bedroom's open window, through the doorway into the study and out the back.
 - Over the washing line, along the stairwell house's landing, over the banister and down the stairwell, out through the french doors.
-- Through the greenhouse, in at the cottage's back door, through the kitchen archway onto the round rug.
+- Through the greenhouse, in through the next hall's french doors, where warm air from the floor grate lifts you up the stairwell and out the upstairs window.
+- Straight into the playroom upstairs, weaving between the hanging toys, then in high through the library's upstairs window and down past the bookshelves and out low.
+- Through the music room past the piano and the harp, then in at the cottage's back door, through the kitchen archway onto the round rug.
+- A barbecue, a swing and a paddling pool sit in the strip beside the new houses. The new houses and the treehouse were added later: `ROWAN_LEGACY_ROUTE` keeps the old route steering the tree draws, so the rest of the town didn't move.
 - Open windows and inner doorways are bare frames (no swung leaves). Bonus rings in every level are violet, so they never look like the main pink route rings.
-- Closed windows, greenhouse glass, hanging lamps, furniture and the banister crash the plane. Warm air rises off the bedroom radiator, the patio and the greenhouse.
+- Closed windows, greenhouse glass, hanging lamps, furniture and the banister crash the plane. Warm air rises off the bedroom radiator, the patio, the greenhouse, the hall's floor grate and the music room.
 - The secret line: line up left from the attic, go through the bedroom's left window and the small hatch beside the door (the purple bonus ring, +300), then out the study's left window and in at the stairwell house's left window.
-- Houses are `props/open_house.tscn` with `layout` set to `attic`, `bedroom`, `stairwell`, `greenhouse` or `cottage`.
+- Houses are `props/open_house.tscn` with `layout` set to `attic` (with `north_window`), `bedroom`, `stairwell`, `greenhouse`, `stair_up`, `playroom`, `library`, `music_room` or `cottage`.
 
 Each level is a `LevelData` resource in `levels/level_N.tres`. You can edit them in the inspector. Each one holds:
 

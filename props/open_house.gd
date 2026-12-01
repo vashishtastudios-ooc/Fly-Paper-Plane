@@ -3,7 +3,8 @@ extends Prop
 ## straight through the furnished rooms. Origin = ground at the center of the footprint.
 ## The flight enters through the north wall (local +Z) and leaves through the south wall (-Z).
 ## `layout` picks the floor plan:
-## - "attic": the launch bedroom under the roof, with an open gable window
+## - "attic": the launch bedroom under the roof, with an open gable window (and with
+##   `north_window`, an open window in the north gable too, so the flight passes through)
 ## - "bedroom": upstairs bedroom and study joined by a doorway (and a little hatch)
 ## - "stairwell": upstairs landing over a double-height stairwell, french doors below
 ## - "cottage": one storey, kitchen and sitting room joined by an archway (the landing rug)
@@ -41,6 +42,8 @@ const PLAY_TOYS := [Vector3(0.75, 5.05, 2.0), Vector3(-0.75, 5.0, -0.4), Vector3
 @export var shutter_color := Color("#3f6f8f")
 @export var door_color := Color("#c8423b")
 @export var seed_value := 1
+## Attic only: an open window in the north gable as well (flight 6 flies in from the treehouse).
+@export var north_window := false
 
 var hw := 5.5
 var hd := 5.0
@@ -112,22 +115,15 @@ func _attic(b: MeshBuilder) -> void:
 	b.box_mm(wood, Vector3(-hw + 0.1, AF - 0.04, -hd + 0.1), Vector3(hw - 0.1, AF, hd - 0.1), Color("#c9a27e"), 4)
 	_attic_roof(b, rise)
 	var apex := AF + rise
-	_gable_piece(b, [Vector2(-hw, AF), Vector2(hw, AF), Vector2(0, apex)], hd, 1.0, in_col)
 	# South gable around the open window.
-	var hx0 := -1.3
-	var hx1 := 1.3
-	var hy0 := 7.0
-	var hy1 := 9.2
-	var r0 := _gable_x(hy0, rise)
-	var r1 := _gable_x(hy1, rise)
-	_gable_piece(b, [Vector2(-hw, AF), Vector2(hw, AF), Vector2(r0, hy0), Vector2(-r0, hy0)], -hd, -1.0, in_col)
-	_gable_piece(b, [Vector2(-r0, hy0), Vector2(hx0, hy0), Vector2(hx0, hy1), Vector2(-r1, hy1)], -hd, -1.0, in_col)
-	_gable_piece(b, [Vector2(hx1, hy0), Vector2(r0, hy0), Vector2(r1, hy1), Vector2(hx1, hy1)], -hd, -1.0, in_col)
-	_gable_piece(b, [Vector2(-r1, hy1), Vector2(r1, hy1), Vector2(0, apex)], -hd, -1.0, in_col)
-	_opening(b, _hole(hx0, hx1, hy0, hy1), -hd, -1.0, T, true)
-	# A round window in the north gable, above the kid.
-	b.cylinder(_m("window_lit"), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, AF + rise * 0.55, hd + 0.01)), 0.38, 0.38, 0.05, 12, Color("#3d5a78"))
-	b.cylinder(solid, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, AF + rise * 0.55, hd)), 0.46, 0.46, 0.04, 12, Mats.TRIM)
+	_gable_window(b, -hd, -1.0, rise, in_col)
+	if north_window:
+		_gable_window(b, hd, 1.0, rise, in_col)
+	else:
+		_gable_piece(b, [Vector2(-hw, AF), Vector2(hw, AF), Vector2(0, apex)], hd, 1.0, in_col)
+		# A round window in the north gable, above the kid.
+		b.cylinder(_m("window_lit"), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, AF + rise * 0.55, hd + 0.01)), 0.38, 0.38, 0.05, 12, Color("#3d5a78"))
+		b.cylinder(solid, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, AF + rise * 0.55, hd)), 0.46, 0.46, 0.04, 12, Mats.TRIM)
 
 	# Furniture (kept low under the sloping roof).
 	_rug(b, Vector2(-1.5, -2.8), Vector2(1.5, 2.6), AF, Color("#d9675a"), Color("#f2c14e"))
@@ -163,6 +159,22 @@ func _attic(b: MeshBuilder) -> void:
 	_picture(b, Vector3(-1.9, 7.8, hd - T - 0.01), Vector3.FORWARD, Vector2(0.8, 0.6), Color("#a9c9db"))
 	_picture(b, Vector3(1.9, 7.8, hd - T - 0.01), Vector3.FORWARD, Vector2(0.6, 0.8), Color("#f2d58f"))
 	_lights.append([Vector3(0, 9.6, 0.5), Color("#ffe2b8"), 1.0, 7.5])
+
+
+## An attic gable (at z_out, facing +1 north / -1 south) around an open window 2.6 m wide.
+func _gable_window(b: MeshBuilder, z_out: float, facing: float, rise: float, in_col: Color) -> void:
+	var apex := AF + rise
+	var hx0 := -1.3
+	var hx1 := 1.3
+	var hy0 := 7.0
+	var hy1 := 9.2
+	var r0 := _gable_x(hy0, rise)
+	var r1 := _gable_x(hy1, rise)
+	_gable_piece(b, [Vector2(-hw, AF), Vector2(hw, AF), Vector2(r0, hy0), Vector2(-r0, hy0)], z_out, facing, in_col)
+	_gable_piece(b, [Vector2(-r0, hy0), Vector2(hx0, hy0), Vector2(hx0, hy1), Vector2(-r1, hy1)], z_out, facing, in_col)
+	_gable_piece(b, [Vector2(hx1, hy0), Vector2(r0, hy0), Vector2(r1, hy1), Vector2(hx1, hy1)], z_out, facing, in_col)
+	_gable_piece(b, [Vector2(-r1, hy1), Vector2(r1, hy1), Vector2(0, apex)], z_out, facing, in_col)
+	_opening(b, _hole(hx0, hx1, hy0, hy1), z_out, facing, T, true)
 
 
 ## Upstairs bedroom (north) and study (south) joined by a doorway, with a small hatch to the left

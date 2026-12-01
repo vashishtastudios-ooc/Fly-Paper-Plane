@@ -25,7 +25,7 @@
 > • **Up to the Clock Tower:** slip through the Mill Lane archway, skim the millpond under a footbridge, fly through a flower shop and over the rooftops to a tiny balcony
 > • **Classroom Window Escape:** launch from your desk, dodge the ceiling fan, slip out the window, under the school pond's bridge and down the lane to the bus stop
 > • **Lantern Night:** at dusk, weave over and under the lantern strings, thread the old bridge's arch and land on a lantern raft
-> • **Open House Day:** fly room to room through open windows and doors, down a stairwell and onto the cat's rug
+> • **Open House Day:** from a riverside treehouse, fly room to room through nine open houses: down one stairwell, up the next on warm air, between the playroom toys and onto the cat's rug
 > • **Willow Close:** from a treehouse, swoop through a library, over a car in a garage, up a stairwell and into the dog's bed
 > • **The Grand Tour:** dive from a rooftop, tour the whole town, fly through the bandstand and under the bridge into Grandpa's boat
 >

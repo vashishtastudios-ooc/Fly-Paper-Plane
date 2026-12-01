@@ -97,7 +97,22 @@ const JUNIPER_HOUSES := [
 const JUNIPER_RECTS := [Rect2(-41.0, -85.5, 15.0, 95.0), Rect2(-41.0, -260.5, 15.0, 66.0)]
 ## Flights added after the town was laid out: their routes keep trees clear without changing the
 ## shared random sequence, so every other flight's town stays exactly as it was.
-const LATE_LEVELS := ["level_9", "level_10"]
+const LATE_LEVELS := ["level_6", "level_9", "level_10"]
+## Flight 6 before it was extended (Rowan Row ended at the cottage): its route and pad still
+## steer the tree draws, so adding the new houses moved nothing else in town.
+const ROWAN_LEGACY_ROUTE := [Vector3(31, 8, -343), Vector3(31, 7.75, -350), Vector3(30.1, 6.5, -356),
+	Vector3(29.2, 5.3, -362), Vector3(29, 5, -367), Vector3(29.5, 5.1, -372), Vector3(30.8, 5, -377),
+	Vector3(32, 5.25, -382), Vector3(32, 4.9, -388.6), Vector3(32, 3.1, -392.2), Vector3(32, 1.65, -396),
+	Vector3(31.6, 1.45, -399), Vector3(31.5, 1.5, -402), Vector3(31.3, 1.5, -405), Vector3(31, 1.35, -408),
+	Vector3(31, 0.95, -413.9), Vector3(31, 0.45, -417.1)]
+const ROWAN_LEGACY_PAD := Vector3(31, 0.43, -417.1)
+## Rowan Row's extension (flight 6): the new houses up to the town square, kept clear of
+## background houses and trees (checked after the random draws).
+const ROWAN_EXT_RECT := Rect2(22.0, -475.0, 18.5, 50.0)
+## The riverside treehouse at the start of Rowan Row (launch spot of flight 6), and the strip of
+## garden down to the river it stands in.
+const ROWAN_TREEHOUSE := Vector3(31.0, 8.6, -324.5)
+const ROWAN_SOUTH_RECT := Rect2(22.0, -337.5, 18.5, 20.0)
 ## Flight 10 (Laundry Day): Thimble Mews, behind the east side of the top of Linden Lane.
 const MEWS_SCENE := preload("res://props/thimble_mews.tscn")
 const MEWS_RECT := Rect2(22.0, -87.0, 22.5, 196.0)
@@ -245,6 +260,10 @@ func _collect_keepouts() -> void:
 		if lvl.resource_path.get_file().get_basename() in LATE_LEVELS:
 			for i in pts.size() - 1:
 				_late_keepouts.append([pts[i], pts[i + 1]])
+			if lvl.resource_path.get_file().get_basename() == "level_6":
+				for i in ROWAN_LEGACY_ROUTE.size() - 1:
+					_route_keepouts.append([ROWAN_LEGACY_ROUTE[i], ROWAN_LEGACY_ROUTE[i + 1]])
+				_pad_keepouts.append(ROWAN_LEGACY_PAD)
 			continue
 		for i in pts.size() - 1:
 			_route_keepouts.append([pts[i], pts[i + 1]])
@@ -629,6 +648,8 @@ func _add_tree(p: Vector3, scale: float, autumn := false, conifer := false, coll
 		return
 	if _in_juniper(p, 1.5) or _blocks_late(p, trunk_h + r * 1.75, r) or MEWS_RECT.grow(1.5).has_point(Vector2(p.x, p.z)):
 		return
+	if ROWAN_EXT_RECT.grow(1.5).has_point(Vector2(p.x, p.z)) or ROWAN_SOUTH_RECT.grow(1.5).has_point(Vector2(p.x, p.z)):
+		return
 	var handles := []
 	handles.append(batcher.add("trunk", Transform3D(Basis().scaled(Vector3(scale, trunk_h + r * 0.6, scale)), p), Color.WHITE))
 	var cc := p + Vector3(0, trunk_h + r * 0.75, 0)
@@ -985,15 +1006,22 @@ func _market() -> void:
 # --- Rowan Row ---------------------------------------------------------------------------
 
 ## A row of houses with their windows thrown open, behind the east side of Market Street
-## (flight 6), and the gardens between them.
+## (flight 6), and the gardens between them, from the attic all the way up to the town square.
+## [layout, centre, width, depth, wall, roof, door, yaw].
+const ROWAN_HOUSES := [
+	["attic", Vector3(31, 0, -345.5), 11.0, 9.0, "#f2d58f", "terracotta", "#2f6f8f", 0.0],
+	["bedroom", Vector3(29, 0, -367), 11.0, 10.0, "#a9c9db", "slate", "#c8423b", 0.0],
+	["stairwell", Vector3(32, 0, -389), 11.0, 14.0, "#e6c3da", "terracotta", "#3f7d4f", 0.0],
+	["greenhouse", Vector3(31.5, 0, -402), 4.2, 6.0, "#f4f0e6", "slate", "#3f7d4f", 0.0],
+	["stair_up", Vector3(31, 0, -414), 11.0, 14.0, "#f4c9a0", "slate", "#7c4f9e", 0.0],
+	["playroom", Vector3(31, 0, -428.5), 11.0, 10.0, "#cbbbe8", "terracotta", "#e0a13a", 0.0],
+	["library", Vector3(30, 0, -441), 11.0, 10.0, "#f5e3c0", "slate", "#2f6f8f", 0.0],
+	["music_room", Vector3(28.5, 0, -453.5), 11.0, 10.0, "#c9d8c0", "terracotta", "#c8423b", 0.0],
+	["cottage", Vector3(28.5, 0, -467), 11.0, 13.0, "#b9d6a8", "slate", "#e0a13a", 0.0],
+]
+
 func _rowan_row() -> void:
-	var houses := [
-		["attic", Vector3(31, 0, -345.5), 11.0, 9.0, "#f2d58f", Mats.ROOF_TERRACOTTA, "#2f6f8f"],
-		["bedroom", Vector3(29, 0, -367), 11.0, 10.0, "#a9c9db", Mats.ROOF_SLATE, "#c8423b"],
-		["stairwell", Vector3(32, 0, -389), 11.0, 14.0, "#e6c3da", Mats.ROOF_TERRACOTTA, "#3f7d4f"],
-		["greenhouse", Vector3(31.5, 0, -402), 4.2, 6.0, "#f4f0e6", Mats.ROOF_SLATE, "#3f7d4f"],
-		["cottage", Vector3(31, 0, -414.5), 11.0, 13.0, "#b9d6a8", Mats.ROOF_SLATE, "#e0a13a"],
-	]
+	var houses := ROWAN_HOUSES
 	for i in houses.size():
 		var d: Array = houses[i]
 		var h: Node3D = OPEN_HOUSE_SCENE.instantiate()
@@ -1001,10 +1029,12 @@ func _rowan_row() -> void:
 		h.name = "RowanRow_%d" % (i + 1)
 		h.layout = d[0]
 		h.position = d[1]
+		h.rotation.y = d[7]
+		h.north_window = d[0] == "attic"
 		h.width = d[2]
 		h.depth = d[3]
 		h.wall_color = Color(d[4])
-		h.roof_color = d[5]
+		h.roof_color = Mats.ROOF_SLATE if d[5] == "slate" else Mats.ROOF_TERRACOTTA
 		h.door_color = Color(d[6])
 		h.shutter_color = Color(Mats.SHUTTER_COLORS[(i * 2 + 1) % Mats.SHUTTER_COLORS.size()])
 		h.seed_value = 70 + i
@@ -1017,24 +1047,27 @@ func _rowan_row() -> void:
 	var metal := Mats.get_mat("metal")
 	var r := RandomNumberGenerator.new()
 	r.seed = 4417
-	# Picket fences down both sides and across the far end.
-	var z0 := -337.0
-	var z1 := -425.0
-	for fx in [22.5, 40.0]:
-		var z := z0
-		while z > z1:
-			batcher.add("picket", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(fx, 0, z)))
-			z -= 0.17
+	# Picket fences down both sides of the row and across the far end, by the town square.
+	# [x0, z0, x1, z1] runs along x or z.
+	var fences := [[22.5, -318.0, 22.5, -474.3], [22.5, -474.3, 40.0, -474.3], [40.0, -474.3, 40.0, -318.0]]
+	for f in fences:
+		var a := Vector3(f[0], 0, f[1])
+		var e := Vector3(f[2], 0, f[3])
+		var along_z := absf(e.z - a.z) > absf(e.x - a.x)
+		var n := int(a.distance_to(e) / 0.17)
+		for k in n:
+			var pp := a.lerp(e, (k + 0.5) / n)
+			batcher.add("picket", Transform3D(Basis(Vector3.UP, PI * 0.5) if along_z else Basis(), pp))
+		var lo := Vector3(minf(a.x, e.x), 0, minf(a.z, e.z))
+		var hi := Vector3(maxf(a.x, e.x), 0, maxf(a.z, e.z))
+		var th := Vector3(0.03, 0, 0) if along_z else Vector3(0, 0, 0.03)
 		for ry in [0.3, 0.7]:
-			b.box_mm(solid, Vector3(fx - 0.03, ry, z1), Vector3(fx + 0.03, ry + 0.08, z0), Mats.TRIM)
-		_static_box("fence", Vector3(fx, 0.5, (z0 + z1) * 0.5), Vector3(0.2, 1.0, z0 - z1))
-	var x := 22.6
-	while x < 40.0:
-		batcher.add("picket", Transform3D(Basis(), Vector3(x, 0, z1)))
-		x += 0.17
-	_static_box("fence", Vector3(31.25, 0.5, z1), Vector3(17.5, 1.0, 0.2))
+			b.box_mm(solid, lo - th + Vector3(0, ry, 0), hi + th + Vector3(0, ry + 0.08, 0), Mats.TRIM)
+		var sz := Vector3(0.2, 1.0, hi.z - lo.z) if along_z else Vector3(hi.x - lo.x, 1.0, 0.2)
+		_static_box("fence", (lo + hi) * 0.5 + Vector3(0, 0.5, 0), sz)
 	# Gardens: stepping stones, flower borders and bushes.
-	var gardens := [[-337.5, -341.0], [-350.0, -362.0], [-372.0, -382.0], [-396.0, -408.0], [-421.0, -424.5]]
+	var gardens := [[-337.5, -341.0], [-350.0, -362.0], [-372.0, -382.0], [-396.0, -406.5], [-421.2, -423.3],
+		[-433.7, -435.8], [-446.2, -448.3], [-458.7, -460.3]]
 	for g in gardens:
 		var ga: float = g[0]
 		var gb: float = g[1]
@@ -1092,8 +1125,10 @@ func _rowan_row() -> void:
 	b.cylinder(solid, Transform3D(Basis(Vector3.BACK, PI * 0.5), wb + Vector3(0.05, 0.18, -0.5)), 0.17, 0.17, 0.1, 10, Color("#2a2522"))
 	for s in [-1.0, 1.0]:
 		b.tube(wood, PackedVector3Array([wb + Vector3(s * 0.25, 0.35, -0.3), wb + Vector3(s * 0.3, 0.5, 0.85)]), 0.025, 4, Color("#8a6a52"))
+	_rowan_corner(b, r)
+	_treehouse(b, ROWAN_TREEHOUSE)
 	add_child(b.build_instance("RowanRowGardens", true))
-	var sign_post := Vector3(23.4, 0, -338.3)
+	var sign_post := Vector3(23.4, 0, -319.3)
 	_static_cyl("post", sign_post, 0.1, 1.9)
 	var sb := MeshBuilder.new()
 	sb.cylinder(wood, Transform3D(Basis(), sign_post), 0.06, 0.06, 1.9, 6, Color("#8a6a52"))
@@ -1110,6 +1145,106 @@ func _rowan_row() -> void:
 	label.position = sign_post + Vector3(-0.06, 1.58, 0)
 	label.rotation.y = -PI * 0.5
 	add_child(label)
+
+
+## The far end of the row: a barbecue, a picnic table, a swing and a paddling pool in the strip
+## between the new houses and the east fence, and flowers along the west fence.
+func _rowan_corner(b: MeshBuilder, r: RandomNumberGenerator) -> void:
+	var solid := Mats.get_mat("solid")
+	var metal := Mats.get_mat("metal")
+	var wood := Mats.get_mat("wood")
+	# The barbecue: a kettle grill on legs with a wisp of smoke.
+	var bq := Vector3(38.0, 0, -447.3)
+	for k in 3:
+		var a := TAU * k / 3.0
+		b.tube(metal, PackedVector3Array([bq + Vector3(cos(a) * 0.32, 0, sin(a) * 0.32), bq + Vector3(cos(a) * 0.18, 0.7, sin(a) * 0.18)]), 0.025, 4, Color("#2a2522"))
+	b.sphere(metal, bq + Vector3(0, 0.85, 0), Vector3(0.38, 0.26, 0.38), 6, 12, Color("#2a2522"))
+	b.cylinder(metal, Transform3D(Basis(), bq + Vector3(0, 0.84, 0)), 0.39, 0.39, 0.03, 14, Color("#7a7a7a"))
+	for k in 3:
+		b.box(solid, Transform3D(Basis(Vector3.UP, 0.4 * k), bq + Vector3(-0.15 + k * 0.15, 0.88, 0.05)), Vector3(0.09, 0.05, 0.22), Color("#a8553a"))
+	_static_cyl("post", bq, 0.45, 1.1)
+	# Picnic table with a jug of lemonade.
+	var pt := Vector3(37.4, 0, -463.0)
+	b.box_mm(wood, pt + Vector3(-1.0, 0.72, -0.45), pt + Vector3(1.0, 0.78, 0.45), Color("#b98a5a"))
+	for sz in [-0.75, 0.75]:
+		b.box_mm(wood, pt + Vector3(-1.0, 0.42, sz - 0.15), pt + Vector3(1.0, 0.46, sz + 0.15), Color("#a87a4f"))
+	for sx in [-0.8, 0.8]:
+		b.box_mm(wood, pt + Vector3(sx - 0.05, 0.0, -0.4), pt + Vector3(sx + 0.05, 0.72, 0.4), Color("#8a6a52"))
+	b.cylinder(Mats.get_mat("glass"), Transform3D(Basis(), pt + Vector3(0.3, 0.78, 0)), 0.08, 0.07, 0.24, 10, Color("#f6e27a"))
+	_static_box("furniture", pt + Vector3(0, 0.4, 0), Vector3(2.0, 0.8, 1.2))
+	# Paddling pool and a swing on an A-frame.
+	var pool := Vector3(37.4, 0, -455.0)
+	b.cylinder(solid, Transform3D(Basis(), pool), 1.2, 1.2, 0.3, 20, Color("#6fb4e8"))
+	b.cylinder(Mats.get_mat("glass"), Transform3D(Basis(), pool + Vector3(0, 0.24, 0)), 1.05, 1.05, 0.03, 20, Color("#bfe6ff"))
+	var sw := Vector3(38.4, 0, -439.5)
+	for sz in [-1.1, 1.1]:
+		for sx in [-0.7, 0.7]:
+			b.tube(metal, PackedVector3Array([sw + Vector3(sx, 0, sz), sw + Vector3(0, 2.2, sz)]), 0.04, 5, Color("#c8423b"))
+	b.tube(metal, PackedVector3Array([sw + Vector3(0, 2.2, -1.1), sw + Vector3(0, 2.2, 1.1)]), 0.05, 5, Color("#c8423b"))
+	for sz in [-0.25, 0.25]:
+		b.tube(Mats.get_mat("rope"), PackedVector3Array([sw + Vector3(0, 2.2, sz), sw + Vector3(0, 0.55, sz)]), 0.012, 3, Color("#d8c9a8"))
+	b.box_mm(wood, sw + Vector3(-0.15, 0.5, -0.3), sw + Vector3(0.15, 0.56, 0.3), Color("#e0a13a"))
+	_static_box("post", sw + Vector3(0, 1.1, 0), Vector3(1.5, 2.2, 2.4))
+	# Flowers along the west fence.
+	for k in 30:
+		var fp := Vector3(r.randf_range(22.7, 22.95), 0, r.randf_range(-473.5, -427.0))
+		batcher.add("flower", Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(1.1, 1.6)), fp), Mats.pick(r, Mats.FLOWER_COLORS))
+
+
+## A treehouse (flights 6 and 7): trunk and canopy behind, a deck at th.y with a little hut,
+## railings on two sides (open toward -z, where the flight goes), and a rope ladder.
+func _treehouse(b: MeshBuilder, th: Vector3) -> void:
+	var wood := Mats.get_mat("wood")
+	var trunk := Vector3(th.x, 0, th.z + 1.6)
+	var dy := th.y - 4.45
+	batcher.add("trunk", Transform3D(Basis().scaled(Vector3(1.7, 7.2 + dy, 1.7)), trunk), Color.WHITE)
+	batcher.add("canopy", Transform3D(Basis(Vector3.UP, 0.7).scaled(Vector3(3.0, 2.6, 3.0)), Vector3(th.x - 0.3, 8.7 + dy, th.z + 2.2)), Color("#6f9e4c"))
+	batcher.add("canopy", Transform3D(Basis(Vector3.UP, 2.1).scaled(Vector3(2.2, 2.0, 2.2)), Vector3(th.x + 1.8, 7.9 + dy, th.z + 3.0)), Color("#7fae55"))
+	var tb := StaticBody3D.new()
+	tb.collision_layer = 1
+	tb.collision_mask = 0
+	tb.set_meta("kind", "tree")
+	for c in [[trunk + Vector3(0, (7.2 + dy) * 0.5, 0), "cyl", 0.3, 7.2 + dy], [Vector3(th.x - 0.3, 8.7 + dy, th.z + 2.2), "sph", 2.6, 0.0], [Vector3(th.x + 1.8, 7.9 + dy, th.z + 3.0), "sph", 1.9, 0.0]]:
+		var cs := CollisionShape3D.new()
+		if c[1] == "cyl":
+			var cyl := CylinderShape3D.new()
+			cyl.radius = c[2]
+			cyl.height = c[3]
+			cs.shape = cyl
+		else:
+			var sph := SphereShape3D.new()
+			sph.radius = c[2]
+			cs.shape = sph
+		cs.position = c[0]
+		tb.add_child(cs)
+	add_child(tb)
+	var plank := Color("#b48a64")
+	var hw := 1.4
+	var top := th.y
+	b.box_mm(wood, Vector3(th.x - hw, top - 0.15, th.z - hw), Vector3(th.x + hw, top, th.z + hw), plank)
+	_static_box("post", Vector3(th.x, top - 0.075, th.z), Vector3(hw * 2.0, 0.15, hw * 2.0))
+	for px in [-hw + 0.1, hw - 0.1]:
+		for pz in [-hw + 0.1, hw - 0.1]:
+			b.cylinder(wood, Transform3D(Basis(), Vector3(th.x + px, 0, th.z + pz)), 0.08, 0.08, top - 0.15, 6, Color("#8a6a52"))
+			_static_cyl("post", Vector3(th.x + px, 0, th.z + pz), 0.08, top - 0.15)
+	# Railings on the east and west sides; the hut closes the north side.
+	for sx in [-1.0, 1.0]:
+		var rx: float = th.x + sx * (hw - 0.05)
+		b.box_mm(wood, Vector3(rx - 0.04, top + 0.85, th.z - hw), Vector3(rx + 0.04, top + 0.93, th.z + hw), Color("#8a6a52"))
+		for k in 7:
+			var rz: float = th.z - hw + 0.1 + k * 0.45
+			b.box_mm(wood, Vector3(rx - 0.03, top, rz - 0.03), Vector3(rx + 0.03, top + 0.85, rz + 0.03), Color("#8a6a52"))
+		_static_box("post", Vector3(rx, top + 0.46, th.z), Vector3(0.1, 0.93, hw * 2.0))
+	var hut0 := th.z + 0.35
+	b.box_mm(wood, Vector3(th.x - hw, top, hut0), Vector3(th.x + hw, top + 1.7, th.z + hw), Color("#c9a27e"))
+	b.box_mm(Mats.get_mat("window_lit"), Vector3(th.x - 0.45, top + 0.75, hut0 - 0.02), Vector3(th.x + 0.45, top + 1.35, hut0), Color("#3d5a78"))
+	b.pyramid(Mats.get_mat("shingle"), Transform3D(Basis(), Vector3(th.x, top + 1.7, (hut0 + th.z + hw) * 0.5)), Vector2(hw * 2.0 + 0.4, th.z + hw - hut0 + 0.4), 1.0, Mats.ROOF_TERRACOTTA)
+	_static_box("wall", Vector3(th.x, top + 0.85, (hut0 + th.z + hw) * 0.5), Vector3(hw * 2.0, 1.7, th.z + hw - hut0))
+	for k in int((top - 0.6) / 0.62):
+		var ry := 0.6 + k * 0.62
+		b.box_mm(wood, Vector3(th.x + hw + 0.02, ry, th.z - 0.3), Vector3(th.x + hw + 0.06, ry + 0.05, th.z + 0.3), Color("#a87a4f"))
+	for rz in [-0.3, 0.3]:
+		b.tube(Mats.get_mat("rope"), PackedVector3Array([Vector3(th.x + hw + 0.04, 0.2, th.z + rz), Vector3(th.x + hw + 0.04, top, th.z + rz)]), 0.015, 3, Color("#d8c39a"))
 
 
 # --- Town Square ------------------------------------------------------------------------
@@ -1281,7 +1416,7 @@ const LEVEL_PETS := {
 	1: ["dog", "collie", Vector3(4.3, 0.03, -521.6)],
 	2: ["cat", "grey", Vector3(2.1, 14.05, -599.15)],
 	3: ["dog", "beagle", Vector3(14.45, 0.0, -79.4)],
-	5: ["cat", "tuxedo", Vector3(33.0, 0.4, -420.1)],
+	5: ["cat", "tuxedo", Vector3(30.1, 0.4, -469.0)],
 	6: ["dog", "golden", Vector3(36.8, 0.4, -171.4)],
 	# Marshmallow watches Grandpa's boat from the river bank (on the ground, farther away).
 	7: ["dog", "white", Vector3(-18.0, 0.0, -314.8), 14.0],
@@ -1472,58 +1607,7 @@ func _willow_close() -> void:
 			var bs := wr.randf_range(0.8, 1.1)
 			batcher.add("bush", Transform3D(Basis().scaled(Vector3(bs, bs * 0.9, bs)), Vector3((side[0] + side[1]) * 0.5, 0, gb + 1.0)), Color("#5f8f45").lerp(Color("#7aa65a"), wr.randf()))
 
-	# Treehouse in the first garden: trunk and canopy behind, a deck with a little hut, railings
-	# on three sides (open toward the library), and a rope ladder.
-	var th := TREEHOUSE
-	var trunk := Vector3(th.x, 0, th.z + 1.6)
-	batcher.add("trunk", Transform3D(Basis().scaled(Vector3(1.7, 7.2, 1.7)), trunk), Color.WHITE)
-	batcher.add("canopy", Transform3D(Basis(Vector3.UP, 0.7).scaled(Vector3(3.0, 2.6, 3.0)), Vector3(th.x - 0.3, 8.7, th.z + 2.2)), Color("#6f9e4c"))
-	batcher.add("canopy", Transform3D(Basis(Vector3.UP, 2.1).scaled(Vector3(2.2, 2.0, 2.2)), Vector3(th.x + 1.8, 7.9, th.z + 3.0)), Color("#7fae55"))
-	var tb := StaticBody3D.new()
-	tb.collision_layer = 1
-	tb.collision_mask = 0
-	tb.set_meta("kind", "tree")
-	for c in [[trunk + Vector3(0, 3.6, 0), "cyl", 0.3, 7.2], [Vector3(th.x - 0.3, 8.7, th.z + 2.2), "sph", 2.6, 0.0], [Vector3(th.x + 1.8, 7.9, th.z + 3.0), "sph", 1.9, 0.0]]:
-		var cs := CollisionShape3D.new()
-		if c[1] == "cyl":
-			var cyl := CylinderShape3D.new()
-			cyl.radius = c[2]
-			cyl.height = c[3]
-			cs.shape = cyl
-		else:
-			var sph := SphereShape3D.new()
-			sph.radius = c[2]
-			cs.shape = sph
-		cs.position = c[0]
-		tb.add_child(cs)
-	add_child(tb)
-	var plank := Color("#b48a64")
-	var hw := 1.4
-	var top := th.y
-	b.box_mm(wood, Vector3(th.x - hw, top - 0.15, th.z - hw), Vector3(th.x + hw, top, th.z + hw), plank)
-	_static_box("post", Vector3(th.x, top - 0.075, th.z), Vector3(hw * 2.0, 0.15, hw * 2.0))
-	for px in [-hw + 0.1, hw - 0.1]:
-		for pz in [-hw + 0.1, hw - 0.1]:
-			b.cylinder(wood, Transform3D(Basis(), Vector3(th.x + px, 0, th.z + pz)), 0.08, 0.08, top - 0.15, 6, Color("#8a6a52"))
-			_static_cyl("post", Vector3(th.x + px, 0, th.z + pz), 0.08, top - 0.15)
-	# Railings on the east and west sides; the hut closes the north side.
-	for sx in [-1.0, 1.0]:
-		var rx: float = th.x + sx * (hw - 0.05)
-		b.box_mm(wood, Vector3(rx - 0.04, top + 0.85, th.z - hw), Vector3(rx + 0.04, top + 0.93, th.z + hw), Color("#8a6a52"))
-		for k in 7:
-			var rz: float = th.z - hw + 0.1 + k * 0.45
-			b.box_mm(wood, Vector3(rx - 0.03, top, rz - 0.03), Vector3(rx + 0.03, top + 0.85, rz + 0.03), Color("#8a6a52"))
-		_static_box("post", Vector3(rx, top + 0.46, th.z), Vector3(0.1, 0.93, hw * 2.0))
-	var hut0 := th.z + 0.35
-	b.box_mm(wood, Vector3(th.x - hw, top, hut0), Vector3(th.x + hw, top + 1.7, th.z + hw), Color("#c9a27e"))
-	b.box_mm(Mats.get_mat("window_lit"), Vector3(th.x - 0.45, top + 0.75, hut0 - 0.02), Vector3(th.x + 0.45, top + 1.35, hut0), Color("#3d5a78"))
-	b.pyramid(Mats.get_mat("shingle"), Transform3D(Basis(), Vector3(th.x, top + 1.7, (hut0 + th.z + hw) * 0.5)), Vector2(hw * 2.0 + 0.4, th.z + hw - hut0 + 0.4), 1.0, Mats.ROOF_TERRACOTTA)
-	_static_box("wall", Vector3(th.x, top + 0.85, (hut0 + th.z + hw) * 0.5), Vector3(hw * 2.0, 1.7, th.z + hw - hut0))
-	for k in 6:
-		var ry := 0.6 + k * 0.62
-		b.box_mm(wood, Vector3(th.x + hw + 0.02, ry, th.z - 0.3), Vector3(th.x + hw + 0.06, ry + 0.05, th.z + 0.3), Color("#a87a4f"))
-	for rz in [-0.3, 0.3]:
-		b.tube(Mats.get_mat("rope"), PackedVector3Array([Vector3(th.x + hw + 0.04, 0.2, th.z + rz), Vector3(th.x + hw + 0.04, top, th.z + rz)]), 0.015, 3, Color("#d8c39a"))
+	_treehouse(b, TREEHOUSE)
 	# Paddling pool on the patio after the library.
 	b.box_mm(paving, Vector3(28.0, 0.0, -121.6), Vector3(32.4, 0.04, -116.0), Color("#efe2c4"), 4)
 	var pool := Vector3(29.9, 0.04, -118.8)
@@ -1600,7 +1684,8 @@ func _background() -> void:
 				var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(x, gy, z))
 				var wc := Color(Mats.PALETTE_HOUSES[rng.randi() % Mats.PALETTE_HOUSES.size()])
 				var rc := Mats.ROOF_SLATE if rng.randf() < 0.5 else Mats.ROOF_TERRACOTTA
-				if not WILLOW_RECT.grow(6.0).has_point(Vector2(x, z)) and not _in_juniper(Vector3(x, 0, z), 6.0) and not MEWS_RECT.grow(6.0).has_point(Vector2(x, z)):
+				if not WILLOW_RECT.grow(6.0).has_point(Vector2(x, z)) and not _in_juniper(Vector3(x, 0, z), 6.0) and not MEWS_RECT.grow(6.0).has_point(Vector2(x, z)) \
+						and not ROWAN_EXT_RECT.grow(6.0).has_point(Vector2(x, z)) and not ROWAN_SOUTH_RECT.grow(6.0).has_point(Vector2(x, z)):
 					b.box(paint, xf * Transform3D(Basis(), Vector3(0, hgt * 0.5, 0)), Vector3(d, hgt, w), wc, 63 - 8)
 					b.gable_roof(shingle, xf * Transform3D(Basis(), Vector3(0, hgt, 0)), d, w, d * 0.36, 0.3, 0.15, rc)
 					b.gable_wall(paint, xf * Transform3D(Basis(), Vector3(0, hgt, 0)), d, d * 0.36, w * 0.5, 1.0, wc)
