@@ -94,14 +94,7 @@ static func get_mat(kind: String) -> Material:
 			wl.emission_energy_multiplier = 0.35
 			m = wl
 		"paper_plane":
-			var p := StandardMaterial3D.new()
-			p.albedo_texture = TexGen.get_tex("paper")
-			p.cull_mode = BaseMaterial3D.CULL_DISABLED
-			p.roughness = 0.9
-			p.vertex_color_use_as_albedo = true
-			p.vertex_color_is_srgb = true
-			p.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-			m = p
+			m = paper_plane_material(TexGen.get_tex("paper"))
 		"water":
 			var sm := ShaderMaterial.new()
 			sm.shader = load("res://shaders/water.gdshader")
@@ -110,6 +103,14 @@ static func get_mat(kind: String) -> Material:
 			m = _plain(0.8)
 	_cache[kind] = m
 	return m
+
+
+## Paper for the folded planes (its wings flex: see shaders/paper_flex.gdshaderinc).
+static func paper_plane_material(tex: Texture2D) -> ShaderMaterial:
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/paper_plane.gdshader")
+	sm.set_shader_parameter("albedo_tex", tex)
+	return sm
 
 
 ## Generated textures that have a hand-painted version for the painterly style.

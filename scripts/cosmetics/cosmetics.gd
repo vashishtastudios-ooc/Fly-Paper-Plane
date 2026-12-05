@@ -79,13 +79,7 @@ static func paper_material(id: String) -> Material:
 		return Mats.get_mat("paper_plane")
 	if _paper_mats.has(id):
 		return _paper_mats[id]
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = TexGen.get_tex("paper_" + id)
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.roughness = 0.9
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var m := Mats.paper_plane_material(TexGen.get_tex("paper_" + id))
 	_paper_mats[id] = m
 	return m
 
@@ -97,12 +91,9 @@ static func sticker_mesh(id: String, shape := "dart") -> Mesh:
 	var key := id + "/" + shape
 	if _sticker_meshes.has(key):
 		return _sticker_meshes[key]
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = TexGen.get_tex("sticker_" + id)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	m.alpha_scissor_threshold = 0.4
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.roughness = 0.6
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/paper_sticker.gdshader")
+	m.set_shader_parameter("sticker_tex", TexGen.get_tex("sticker_" + id))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var k := PaperPlaneMesh.SCALE

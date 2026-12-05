@@ -148,6 +148,13 @@ var _sparkles: GPUParticles3D
 var _scraps: GPUParticles3D
 var _shock: MeshInstance3D
 var _bonk: MeshInstance3D
+## Paper wing flex (see shaders/paper_flex.gdshaderinc): a springy bend of both wingtips, the
+## difference between them, and trailing-edge flutter.
+var _bend := 0.0
+var _bend_v := 0.0
+var _asym := 0.0
+var _flut := 0.0
+var _flex_t := 0.0
 
 
 func _ready() -> void:
@@ -169,6 +176,65 @@ func _ready() -> void:
 	_build_trails()
 	_build_effects()
 	visible = false
+
+
+func _process(delta: float) -> void:
+	_update_flex(delta)
+
+
+## The wings flex like paper: tips lift in turns, gusts and barrel rolls (springing back with a
+## little wobble), sag and wobble in a stall, and the trailing edges flutter at speed.
+func _update_flex(dt: float) -> void:
+	_flex_t += dt
+	var target := 0.0
+	var asym := 0.0
+	var flut := 0.0
+	match mode:
+		Mode.FLYING:
+			var turn := clampf(absf(state.roll) / 0.9, 0.0, 1.0)
+			target = 0.012 + 0.042 * turn + 0.035 * clampf(state.flap_v / gust_flap, 0.0, 1.0)
+			if _roll_t >= 0.0:
+				target += 0.03
+			asym = -in_x * 0.018
+			flut = clampf((state.v - 11.0) / 8.0, 0.0, 1.0) * 0.011
+			if stalled:
+				target = -0.022 + sin(_flex_t * 6.0) * 0.014
+				flut = 0.006
+		Mode.SLIDING, Mode.SKIMMING:
+			flut = 0.004
+	_bend_v += (target - _bend) * 160.0 * dt
+	_bend_v *= exp(-11.0 * dt)
+	_bend += _bend_v * dt
+	_asym = lerpf(_asym, asym, 1.0 - exp(-8.0 * dt))
+	_flut = lerpf(_flut, flut, 1.0 - exp(-6.0 * dt))
+	var model := _visual.get_node_or_null("Model") as MeshInstance3D
+	if model == null or model.mesh == null:
+		return
+	var half := model.mesh.get_aabb().size.x * 0.5 + 0.02
+	for mi: MeshInstance3D in [model, model.get_node_or_null("Sticker") as MeshInstance3D]:
+		var m := _flex_material(mi)
+		if m:
+			m.set_shader_parameter("bend_l", _bend + _asym)
+			m.set_shader_parameter("bend_r", _bend - _asym)
+			m.set_shader_parameter("flutter", _flut)
+			m.set_shader_parameter("half_span", half)
+
+
+## This plane's own copy of the paper (or sticker) material, so its flex doesn't bend every
+## other paper plane sharing the material. Made again when the design changes.
+func _flex_material(mi: MeshInstance3D) -> ShaderMaterial:
+	if mi == null or mi.mesh == null:
+		return null
+	var m := mi.material_override
+	if m == null and mi.mesh.get_surface_count() > 0:
+		m = mi.mesh.surface_get_material(0)
+	if not m is ShaderMaterial:
+		return null
+	if not m.has_meta("flex_own"):
+		m = m.duplicate()
+		m.set_meta("flex_own", true)
+		mi.material_override = m
+	return m as ShaderMaterial
 
 
 # --- Public API ---------------------------------------------------------------------------
