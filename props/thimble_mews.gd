@@ -64,6 +64,10 @@ var _vane: Node3D
 var _lights: Array = []
 
 
+## The open windows, for the sunbeams (see WindowBeams): {center, size, normal, floor, reach}.
+var sun_openings: Array = []
+
+
 func _draw_distance() -> float:
 	return 360.0
 
@@ -134,6 +138,10 @@ func _wall_z(b: MeshBuilder, z_out: float, facing: float, x0: float, x1: float, 
 		add_box("wall", Vector3((r[0] + r[1]) * 0.5, (r[2] + r[3]) * 0.5, z_mid), Vector3(r[1] - r[0], r[3] - r[2], T))
 	for h: Array in holes:
 		_frame(b, h[0], h[1], h[2], h[3], z_out, z_in)
+		# Open windows (not the arches and doors) let sunbeams into the rooms behind.
+		if h[4] and h[2] > 1.0 and h[3] - h[2] < 2.8:
+			sun_openings.append({"center": Vector3((h[0] + h[1]) * 0.5, (h[2] + h[3]) * 0.5, z_out),
+				"size": Vector2(h[1] - h[0], h[3] - h[2]), "normal": Vector3(0, 0, facing), "floor": h[2] - 0.9, "reach": 5.0})
 		if not h[4]:
 			b.box_mm(_m("window_lit"), Vector3(h[0], h[2], z_mid - 0.02), Vector3(h[1], h[3], z_mid + 0.02), Color("#8fb8d6"))
 			b.box_mm(_m("solid"), Vector3((h[0] + h[1]) * 0.5 - 0.03, h[2], z_mid - 0.05), Vector3((h[0] + h[1]) * 0.5 + 0.03, h[3], z_mid + 0.05), Mats.TRIM)

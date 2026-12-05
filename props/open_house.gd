@@ -51,6 +51,9 @@ var _rng := RandomNumberGenerator.new()
 var _built := false
 ## Interior lights: [position, color, energy, range].
 var _lights: Array = []
+## The outer windows, for the sunbeams (see WindowBeams): {center, size, normal, floor, reach}
+## in local space.
+var sun_openings: Array = []
 ## Playroom: the toy train's track radii (x, z), and its cars running round it.
 var _train_r := Vector2.ZERO
 var _train_cars: Array[Node3D] = []
@@ -184,6 +187,7 @@ func _gable_window(b: MeshBuilder, z_out: float, facing: float, rise: float, in_
 	_gable_piece(b, [Vector2(hx1, hy0), Vector2(r0, hy0), Vector2(r1, hy1), Vector2(hx1, hy1)], z_out, facing, in_col)
 	_gable_piece(b, [Vector2(-r1, hy1), Vector2(r1, hy1), Vector2(0, apex)], z_out, facing, in_col)
 	_opening(b, _hole(hx0, hx1, hy0, hy1), z_out, facing, T, true)
+	_sun_opening(_hole(hx0, hx1, hy0, hy1), z_out, facing, AF)
 
 
 ## Upstairs bedroom (north) and study (south) joined by a doorway, with a small hatch to the left
@@ -1053,6 +1057,8 @@ func _cross_wall(b: MeshBuilder, z_out: float, facing: float, x0: float, x1: flo
 		add_box("wall", Vector3((r[0] + r[1]) * 0.5, (r[2] + r[3]) * 0.5, (z_out + z_in) * 0.5), Vector3(r[1] - r[0], r[3] - r[2], thick))
 	for h: Dictionary in holes:
 		_opening(b, h, z_out, facing, thick, exterior)
+		if exterior and h.kind in ["window", "glass"]:
+			_sun_opening(h, z_out, facing)
 
 
 ## Frame, sill and casements (or door leaves, or a closed pane) for one opening.
@@ -1237,6 +1243,15 @@ func _win(face: Vector3, along: float, y: float, shutters := true) -> void:
 	if shutters:
 		inst("shutter", Transform3D(basis, p - basis.x * 0.76 + face * 0.04), shutter_color)
 		inst("shutter", Transform3D(basis, p + basis.x * 0.76 + face * 0.04), shutter_color)
+
+
+## Notes an outer window for the sunbeams; the floor under it is the storey's (or `floor`).
+func _sun_opening(h: Dictionary, z_out: float, facing: float, floor := -1.0) -> void:
+	var cy: float = (h.y0 + h.y1) * 0.5
+	if floor < 0.0:
+		floor = UF if cy > UF + 0.5 else GF
+	sun_openings.append({"center": Vector3((h.x0 + h.x1) * 0.5, cy, z_out), "size": Vector2(h.x1 - h.x0, h.y1 - h.y0),
+		"normal": Vector3(0, 0, facing), "floor": floor, "reach": depth - 0.6})
 
 
 ## A closed front door with steps (decoration only) on an outer wall.

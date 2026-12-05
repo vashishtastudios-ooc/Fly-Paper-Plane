@@ -133,6 +133,8 @@ var _sky_mat: ProceduralSkyMaterial
 var _probe: ReflectionProbe
 var _sun_glow: MeshInstance3D
 var _beams: MultiMeshInstance3D
+## Sunbeams and dust through the windows of the open houses and Thimble Mews.
+var _window_beams: WindowBeams
 var _beam_mat: ShaderMaterial
 var _grass_nodes: Array[Node] = []
 ## "golden" (default) or "dusk" (Lantern Night).
@@ -207,6 +209,12 @@ func build() -> void:
 	mews.batcher = batcher
 	mews.name = "ThimbleMews"
 	add_child(mews)
+	var lit := []
+	for c in get_children():
+		if "sun_openings" in c and not c.sun_openings.is_empty():
+			lit.append(c)
+	_window_beams = WindowBeams.create(lit, _to_sun())
+	add_child(_window_beams)
 	await _step_yield()
 	# Pets are switched off (too heavy to draw for what they add); see SHOW_PETS.
 	if SHOW_PETS:
@@ -2001,6 +2009,8 @@ func _sun_effects() -> void:
 func _on_quality(q: int) -> void:
 	if _beams:
 		_beams.visible = q >= 1 and time_of_day != "dusk"
+	if _window_beams:
+		_window_beams.visible = q >= 1 and time_of_day != "dusk"
 	for node in batcher.get_children():
 		if node.name.begins_with("grass_"):
 			(node as Node3D).visible = q >= 1
@@ -2016,6 +2026,8 @@ func _update_sun_uniforms() -> void:
 		gm.albedo_color = Color(1.0, 0.55, 0.32, 0.55) if dusk else Color(1.0, 0.78, 0.5, 0.42)
 	if _beams:
 		_beams.visible = Settings.quality >= 1 and not dusk
+	if _window_beams:
+		_window_beams.visible = Settings.quality >= 1 and not dusk
 	if _probe:
 		# Nudge the probe so it re-captures the town under the new lighting.
 		_probe.size = Vector3(330, 26, 46) + (Vector3(0.01, 0, 0) if dusk else Vector3.ZERO)
