@@ -63,9 +63,9 @@ static func get_mat(kind: String) -> Material:
 			m = gc
 		"foliage":
 			# Trees, bushes and flowers sway and rustle in the wind.
-			m = _shader("res://shaders/foliage.gdshader", {"sway": 0.09, "rustle": 0.022})
+			m = _shader("res://shaders/foliage.gdshader", {"sway": 0.15, "rustle": 0.03})
 		"grass_wind":
-			m = _shader("res://shaders/foliage.gdshader", {"sway": 0.13, "rustle": 0.035, "tip_weighted": 1.0, "tip_height": 0.45})
+			m = _shader("res://shaders/foliage.gdshader", {"sway": 0.17, "rustle": 0.04, "tip_weighted": 1.0, "tip_height": 0.45})
 		"cloth_wind":
 			# Washing and flags; vertex color alpha is the flutter weight.
 			m = _shader("res://shaders/cloth_wind.gdshader", {"amplitude": 0.07})
@@ -124,9 +124,9 @@ const PAINTED_TEX := {"siding": "paint_siding", "shingle": "paint_shingle", "gra
 static func _painterly_foliage(kind: String) -> Material:
 	match kind:
 		"foliage":
-			return _shader("res://shaders/foliage_painterly.gdshader", {"sway": 0.09, "rustle": 0.022, "fill": 0.18})
+			return _shader("res://shaders/foliage_painterly.gdshader", {"sway": 0.15, "rustle": 0.03, "fill": 0.18})
 		"grass_wind":
-			return _shader("res://shaders/foliage_painterly.gdshader", {"sway": 0.13, "rustle": 0.035, "tip_weighted": 1.0, "tip_height": 0.45})
+			return _shader("res://shaders/foliage_painterly.gdshader", {"sway": 0.17, "rustle": 0.04, "tip_weighted": 1.0, "tip_height": 0.45})
 		"leaf_cards":
 			return _shader("res://shaders/foliage_painterly.gdshader", {"sway": 0.1, "rustle": 0.03,
 				"leaf_tex": TexGen.get_tex("leaf_clump"), "use_leaf_tex": true, "alpha_cut": 0.45, "fill": 0.18})

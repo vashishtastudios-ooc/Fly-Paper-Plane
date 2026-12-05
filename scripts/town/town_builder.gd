@@ -538,6 +538,7 @@ func _lane_houses() -> void:
 		if lvl.platform_kind == "balcony" and lvl.map == map_id:
 			balconies.append(lvl.platform_position)
 	var i := 0
+	var chimney_tops := PackedVector3Array()
 	for slot in _house_slots():
 		var side: float = slot.side
 		var hz: float = slot.z
@@ -590,7 +591,11 @@ func _lane_houses() -> void:
 			h.free()
 			h = c
 		add_child(h)
+		# Chimney smoke (not flight 1's chimney: its smoke is the rising air, drawn by the thermal).
+		if "wall_height" in h and h.has_chimney and not (side < 0 and is_equal_approx(hz, -74.0)):
+			chimney_tops.append(h.transform * Vector3(h.chimney_pos.x, h.wall_height + h.roof_rise + 1.3, h.chimney_pos.y))
 		i += 1
+	_chimney_smoke(chimney_tops)
 	# Linden Primary School at the north end of the lane, its yard opening onto the street.
 	var school: Node3D = SCHOOL_SCENE.instantiate()
 	school.batcher = batcher
@@ -2014,3 +2019,17 @@ func _update_sun_uniforms() -> void:
 	if _probe:
 		# Nudge the probe so it re-captures the town under the new lighting.
 		_probe.size = Vector3(330, 26, 46) + (Vector3(0.01, 0, 0) if dusk else Vector3.ZERO)
+
+
+## Smoke from a couple of dozen of the houses' chimneys (picked with their own random numbers, so
+## the town's shared sequence is untouched).
+func _chimney_smoke(tops: PackedVector3Array) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 4242
+	var picked := PackedVector3Array()
+	var want := 12 if Settings.is_mobile else 24
+	var pool := Array(tops)
+	while picked.size() < want and not pool.is_empty():
+		picked.append(pool.pop_at(r.randi() % pool.size()))
+	if not picked.is_empty():
+		add_child(ChimneySmoke.create(picked))

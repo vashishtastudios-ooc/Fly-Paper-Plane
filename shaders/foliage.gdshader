@@ -25,7 +25,10 @@ void vertex() {
 	}
 	float t = TIME;
 	float phase = dot(wpos.xz, vec2(0.11, 0.07));
-	float gust = 0.55 + 0.45 * sin(t * 0.33 + wpos.x * 0.012 + wpos.z * 0.008);
+	// Gusts sweep across the town along the wind: a calm spell, then a wave of stronger sway.
+	vec3 wd = normalize(wind_dir);
+	float wave = sin(t * 0.55 - dot(wpos.xz, wd.xz) * 0.045);
+	float gust = 0.45 + 0.9 * smoothstep(0.1, 1.0, wave) + 0.15 * sin(t * 0.33 + wpos.x * 0.012 + wpos.z * 0.008);
 	vec3 dir = normalize(wind_dir);
 	vec3 offs = dir * (sin(t * 1.35 + phase) * 0.7 + 0.3) * sway * gust * w;
 	offs += vec3(sin(t * 4.3 + wpos.y * 3.1 + phase * 7.0),
