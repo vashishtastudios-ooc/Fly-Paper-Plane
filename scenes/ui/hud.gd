@@ -21,6 +21,7 @@ var _timer: Label
 var _target_pill: PaperTag
 var _target_label: Label
 var _heading: UIWidgets.HeadingArrow
+var _ring_icon: RingIcon
 var _vario: PaperVario
 var _banner: Label
 var _banner_tween: Tween
@@ -126,6 +127,8 @@ func _ready() -> void:
 	_target_pill.add_child(th)
 	_heading = UIWidgets.HeadingArrow.new()
 	th.add_child(_heading)
+	_ring_icon = RingIcon.new()
+	th.add_child(_ring_icon)
 	_target_label = UIKit.label("", UIKit.display_font(), 24, INK)
 	th.add_child(_target_label)
 	_root.add_child(_target_pill)
@@ -218,6 +221,7 @@ func update_flight(plane: PaperPlane, level: LevelRuntime, cam: Camera3D, time: 
 	(_timer.get_parent() as Control).visible = not free_mode
 	_score_tag.visible = _score_on()
 	_heading.visible = not free_mode
+	_ring_icon.visible = false
 	if free_mode:
 		_target_label.text = "Free flight" if Settings.is_mobile else "Free flight  ·  %s for a photo" % OS.get_keycode_string(KEY_F2)
 		_layout_target_pill()
@@ -225,6 +229,7 @@ func update_flight(plane: PaperPlane, level: LevelRuntime, cam: Camera3D, time: 
 	else:
 		var tgt := level.current_target()
 		var tpos: Vector3 = tgt.position
+		_ring_icon.visible = not tgt.is_pad
 		var dist := Vector2(tpos.x - p.x, tpos.z - p.z).length()
 		var dy := tpos.y - p.y
 		var vert := "%d m %s" % [absi(roundi(dy)), "above" if dy >= 0.0 else "below"]
@@ -303,8 +308,10 @@ func collect(world_pos: Vector3, cam: Camera3D, kind: String, points: int, color
 	var label := "+%d" % points
 	match kind:
 		"ring":
-			_fly.add({"kind": "ring", "from": from, "target": _target_pill, "color": UIKit.PATH, "size": 18.0,
-				"arrive": func(): _bump(_target_pill, 1.12)})
+			_fly.add({"kind": "ring", "from": from, "target": _ring_icon if _ring_icon.visible else _target_pill,
+				"color": UIKit.PATH, "size": 18.0, "arrive": func():
+					_bump(_target_pill, 1.08)
+					_bump(_ring_icon, 1.45)})
 		"star":
 			_stars_flying += 1
 			var star_tag := _stars.get_parent() as Control
@@ -654,6 +661,19 @@ class FxLayer extends Control:
 			draw_set_transform(cf.p, cf.a, Vector2(1.0, absf(sin(cf.a * 2.0)) * 0.8 + 0.2))
 			draw_rect(Rect2(-cf.s * 0.5, -cf.s * 0.3, cf.s, cf.s * 0.6), cf.col)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The pink ring in the ring counter (the target tag, while the next target is a ring).
+class RingIcon extends Control:
+	func _init() -> void:
+		custom_minimum_size = Vector2(26, 28)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size * 0.5 + Vector2(0, 1)
+		draw_arc(c + Vector2(1, 1.5), 9.0, 0, TAU, 28, Color(0.25, 0.1, 0.15, 0.22), 6.5, true)
+		draw_arc(c, 9.0, 0, TAU, 28, UIKit.PATH, 5.0, true)
+		draw_arc(c, 9.6, -2.5, -1.2, 8, Color(1, 1, 1, 0.8), 1.6, true)
 
 
 ## The score tag's little gold sparkle.

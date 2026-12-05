@@ -51,6 +51,12 @@ var _rng := RandomNumberGenerator.new()
 var _built := false
 ## Interior lights: [position, color, energy, range].
 var _lights: Array = []
+## Playroom: the toy train's track radii (x, z), and its cars running round it.
+var _train_r := Vector2.ZERO
+var _train_cars: Array[Node3D] = []
+var _train_a := 2.9
+const TRAIN_SPEED := 0.45
+const TRAIN_GAP := 0.36
 
 
 func _build(b: MeshBuilder) -> void:
@@ -64,6 +70,9 @@ func _build_colliders() -> void:
 
 
 func _after_build() -> void:
+	if _train_r != Vector2.ZERO:
+		_build_train()
+	set_process(not _train_cars.is_empty())
 	for l in _lights:
 		var o := OmniLight3D.new()
 		o.position = l[0]
@@ -787,20 +796,8 @@ func _playroom(b: MeshBuilder) -> void:
 		rail_b.append(p - out * 0.11 + Vector3(0, 0.03, 0))
 	b.tube(_m("metal"), rail_a, 0.012, 3, Color("#9aa3a8"))
 	b.tube(_m("metal"), rail_b, 0.012, 3, Color("#9aa3a8"))
-	# The train: an engine and two carriages on the far side of the loop.
-	var cars := [[2.2, Color("#c8423b")], [2.55, Color("#2f6f8f")], [2.9, Color("#3f7d4f")]]
-	for ci in cars.size():
-		var a: float = cars[ci][0]
-		var p := Vector3(sin(a) * rx, UF + 0.06, cos(a) * rz)
-		var tan := Vector3(cos(a) * rx, 0, -sin(a) * rz).normalized()
-		var basis := Basis(Vector3.UP, atan2(tan.x, tan.z))
-		b.box(solid, Transform3D(basis, p + Vector3(0, 0.14, 0)), Vector3(0.26, 0.22, 0.42), cars[ci][1])
-		if ci == 0:
-			b.cylinder(solid, Transform3D(basis, p + Vector3(0, 0.25, 0) + tan * 0.12), 0.05, 0.06, 0.18, 8, Color("#33303a"))
-			b.box(solid, Transform3D(basis, p + Vector3(0, 0.33, 0) - tan * 0.1), Vector3(0.26, 0.18, 0.16), Color("#f2c14e"))
-		for wz in [-0.13, 0.13]:
-			for wx in [-0.14, 0.14]:
-				b.cylinder(solid, Transform3D(basis * Basis(Vector3.BACK, PI * 0.5), p + basis * Vector3(wx, 0.04, wz)), 0.05, 0.05, 0.03, 8, Color("#33303a"))
+	# The train (an engine and two carriages) runs round the track: built in _after_build.
+	_train_r = Vector2(rx, rz)
 	# Play tent in the north-west corner, rocking horse to the east, toy shelves and a toy box.
 	var tc := Vector3(-4.0, UF, 3.3)
 	b.cylinder(_m("cloth"), Transform3D(Basis(), tc), 1.0, 0.04, 1.9, 6, Color("#e8546a"))
@@ -836,8 +833,11 @@ func _playroom(b: MeshBuilder) -> void:
 	_toy_balloon(b, PLAY_TOYS[0])
 	_toy_dragon(b, PLAY_TOYS[1])
 	_toy_rocket(b, PLAY_TOYS[2])
+	# Thick red strings (they show against the cream walls, so the gaps are easy to read), each
+	# on a little ceiling hook.
 	for p: Vector3 in PLAY_TOYS:
-		b.tube(_m("rope"), PackedVector3Array([p + Vector3(0, 0.3, 0), Vector3(p.x, UC, p.z)]), 0.006, 3, Color("#e8e2d2"))
+		b.tube(solid, PackedVector3Array([p + Vector3(0, 0.25, 0), Vector3(p.x, UC, p.z)]), 0.022, 5, Color("#c8323f"))
+		b.cylinder(solid, Transform3D(Basis(), Vector3(p.x, UC - 0.04, p.z)), 0.07, 0.07, 0.04, 8, Color("#8a2430"))
 		add_sphere("furniture", p, 0.36)
 	_picture(b, Vector3(-hw + T + 0.01, 5.2, -1.0), Vector3.RIGHT, Vector2(1.0, 0.7), Color("#b9d6a8"))
 	_picture(b, Vector3(hw - T - 0.01, 5.3, 2.6), Vector3.LEFT, Vector2(0.7, 0.9), Color("#f2d58f"))
@@ -845,6 +845,50 @@ func _playroom(b: MeshBuilder) -> void:
 	_pendant(b, Vector3(3.2, 6.0, -0.6), UC, Color("#e8546a"))
 	_lights.append([Vector3(0, 6.1, 2.2), Color("#ffe2b8"), 0.9, 6.5])
 	_lights.append([Vector3(0, 6.1, -2.2), Color("#ffe2b8"), 0.9, 6.5])
+
+
+## The playroom's toy train: an engine and two carriages (local +z forward), moved round the
+## oval track in _process.
+func _build_train() -> void:
+	var solid := _m("solid")
+	var cols := [Color("#c8423b"), Color("#2f6f8f"), Color("#3f7d4f")]
+	for ci in 3:
+		var tb := MeshBuilder.new()
+		tb.box(solid, Transform3D(Basis(), Vector3(0, 0.14, 0)), Vector3(0.26, 0.22, 0.42), cols[ci])
+		if ci == 0:
+			tb.cylinder(solid, Transform3D(Basis(), Vector3(0, 0.25, 0.12)), 0.05, 0.06, 0.18, 8, Color("#33303a"))
+			tb.box(solid, Transform3D(Basis(), Vector3(0, 0.33, -0.1)), Vector3(0.26, 0.18, 0.16), Color("#f2c14e"))
+			tb.sphere(solid, Vector3(0, 0.16, 0.22), Vector3(0.05, 0.05, 0.02), 3, 8, Color("#fff4c2"))
+		else:
+			# A load of building blocks in each carriage.
+			for k in 2:
+				tb.box(solid, Transform3D(Basis(Vector3.UP, 0.3 + k), Vector3(0, 0.3, -0.09 + k * 0.18)), Vector3(0.13, 0.13, 0.13), [Color("#f2c14e"), Color("#e8546a")][(k + ci) % 2])
+		for wz in [-0.13, 0.13]:
+			for wx in [-0.14, 0.14]:
+				tb.cylinder(solid, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(wx, 0.04, wz)), 0.05, 0.05, 0.03, 8, Color("#33303a"))
+		var car := Node3D.new()
+		car.name = "TrainCar%d" % ci
+		car.add_child(tb.build_instance("Model", false))
+		add_child(car)
+		_train_cars.append(car)
+	_place_train()
+
+
+func _process(delta: float) -> void:
+	_train_a = fmod(_train_a + delta * TRAIN_SPEED, TAU)
+	_place_train()
+
+
+func _place_train() -> void:
+	var rx := _train_r.x
+	var rz := _train_r.y
+	for ci in _train_cars.size():
+		var a := _train_a - ci * TRAIN_GAP
+		var p := Vector3(sin(a) * rx, UF + 0.06, cos(a) * rz)
+		var tan := Vector3(cos(a) * rx, 0, -sin(a) * rz).normalized()
+		# A little clickety-clack bob.
+		p.y += absf(sin(a * 40.0 + ci)) * 0.008
+		_train_cars[ci].transform = Transform3D(Basis(Vector3.UP, atan2(tan.x, tan.z)), p)
 
 
 func _toy_balloon(b: MeshBuilder, c: Vector3) -> void:
