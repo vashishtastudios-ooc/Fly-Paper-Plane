@@ -260,7 +260,7 @@ func _wire() -> void:
 	plane.rising_air.connect(func(): hud.banner("Rising air! Wheee", UIKit.AIR, 1.2))
 	plane.wind_entered.connect(func():
 		hud.banner("Whoosh, a draught! Lean into it" if Game.level().map == "linden" else "Sea breeze! Lean into it", Color.WHITE, 1.4))
-	plane.barrel_roll_done.connect(func(): hud.float_text(plane.state.pos, "+50"))
+	plane.barrel_roll_done.connect(func(): hud.collect(plane.state.pos, cam, "roll", 50))
 	plane.landed.connect(_on_landed)
 	plane.skipped.connect(func(): hud.banner("Skip! Like a pebble", Color("#bfe3ff"), 0.9))
 	plane.crashed.connect(_on_crashed)
@@ -283,12 +283,12 @@ func _wire() -> void:
 	level.star_collected.connect(func(p: Vector3):
 		Audio.play("star", -2.0)
 		plane.add_star_gust()
-		hud.float_text(p, "+100"))
+		hud.collect(p, cam, "star", 100))
 	level.ring_passed.connect(_on_ring)
 	level.bonus_ring_passed.connect(func(p: Vector3, _pts: int, msg: String):
 		Audio.play("bonus", 0.0)
 		hud.banner(msg, UIKit.BONUS, 1.8)
-		hud.float_text(p, "+%d" % _pts, UIKit.BONUS))
+		hud.collect(p, cam, "bonus", _pts, UIKit.BONUS))
 	kid.released.connect(_on_released)
 	touch.gust_pressed.connect(func(): plane.use_gust())
 	touch.roll_pressed.connect(func(d: float): plane.barrel_roll(d))
@@ -336,9 +336,8 @@ func _on_ring(p: Vector3) -> void:
 	Audio.play("ring", -3.0, 1.0 + 0.05 * mini(_streak - 1, 10))
 	hud.pop(p, cam, UIKit.GOLD, _streak >= 5)
 	cam.shake(0.08)
-	hud.float_text(p, "+25", UIKit.GOLD)
-	if _streak >= 3:
-		hud.float_text(p + Vector3(0, -0.8, 0), "×%d" % _streak, Color.WHITE, 30)
+	hud.collect(p, cam, "ring", 25)
+	hud.set_streak(_streak)
 	if _streak in [5, 10, 15, 20]:
 		hud.banner("%d in a row!" % _streak, UIKit.GOLD, 1.0)
 
@@ -402,6 +401,7 @@ func start_level(index: int) -> void:
 	town.clear_trees_for_level(data)
 	Audio.play_music("night" if data.time_of_day == "dusk" else ("city" if data.map == "city" else "day"))
 	hud.reset()
+	hud.show_score = _lessons == null
 	plane.reset()
 	menu_plane.visible = false
 	_hide_reel()
@@ -697,6 +697,9 @@ func _on_landed(info: Dictionary) -> void:
 	var zone_col: Color = {"bullseye": UIKit.GOLD, "inner": Color("#8fe3b0"), "outer": Color("#bfe3ff"), "edge": Color("#ffd9a1")}[score.zone]
 	hud.banner_now(score.headline, zone_col, 1.8)
 	hud.float_text(info.position, "+%d" % (score.accuracy + score.bullseye_bonus), zone_col)
+	# The landing's points (target, soft touchdown, time) burst into the score tag, which ends on
+	# the flight's total.
+	hud.collect(info.position, cam, "landing", score.accuracy + score.bullseye_bonus + score.soft + score.time_bonus, zone_col)
 	if level.pad:
 		level.pad.mark(info.position)
 	hud.pop(info.position, cam, zone_col, score.zone == "bullseye")
@@ -831,6 +834,7 @@ func _process(delta: float) -> void:
 			if misses > _misses_seen:
 				_misses_seen = misses
 				_streak = 0
+				hud.set_streak(0)
 			# Sharp turn: E (or Q) held while already turning right (or left), or the touch Roll
 			# button held while steering.
 			var sharp := 0.0

@@ -2,7 +2,9 @@ extends CanvasLayer
 ## In-flight HUD, drawn like notes stuck on the screen: a taped paper tag with height and speed,
 ## small tags for gusts, stars and the clock, the target tag with its heading arrow, a paper
 ## climb / sink gauge, banners and floating score texts, the screen-edge target arrow, and the
-## flight "juice": ring pops, the ring streak, speed lines and bullseye confetti.
+## flight "juice": ring pops, the ring streak, speed lines and bullseye confetti. Things you
+## collect fly up into their counters: rings into the target tag, stars into the star tag and
+## their points into the score tag, which counts up as they land.
 
 const INK := Color("#2b3a5c")
 const PENCIL := Color("#6b665c")
@@ -27,8 +29,22 @@ var _floaters: Array = []
 var _float_root: Control
 var _edge: UIWidgets.EdgeArrow
 var _fx: FxLayer
+var _fly: FlyLayer
+var _score_tag: PaperTag
+var _score_label: Label
+var _streak_badge: Label
+## The score so far this flight (points that have landed in the tag) and the number showing,
+## which counts up to it.
+var _score := 0
+var _score_shown := 0.0
+## Stars on their way up to the star tag (the tag counts them when they arrive).
+var _stars_flying := 0
+var _last_tick_ms := 0
+var _tick_pitch := 1.0
 ## Free flight: no rings, stars, timer or landing spot to point at.
 var free_mode := false
+## Flying Lessons: no score, so points stay as floating texts.
+var show_score := true
 
 
 func _ready() -> void:
@@ -82,6 +98,26 @@ func _ready() -> void:
 	tp.add_child(_timer)
 	_tr.add_child(tp)
 
+	_score_tag = PaperTag.new()
+	_score_tag.seed_value = 19
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 6)
+	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_score_tag.add_child(sh)
+	var spark := SparkleIcon.new()
+	sh.add_child(spark)
+	_score_label = UIKit.label("0", UIKit.display_font(), 28, Color("#c98a12"))
+	_score_label.custom_minimum_size.x = 44
+	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sh.add_child(_score_label)
+	_root.add_child(_score_tag)
+	_streak_badge = UIKit.label("", UIKit.display_font(), 32, UIKit.PATH)
+	_streak_badge.add_theme_color_override("font_outline_color", Color.WHITE)
+	_streak_badge.add_theme_constant_override("outline_size", 8)
+	_streak_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_streak_badge.visible = false
+	_root.add_child(_streak_badge)
+
 	_target_pill = PaperTag.new()
 	_target_pill.seed_value = 17
 	_target_pill.tape = true
@@ -115,6 +151,11 @@ func _ready() -> void:
 	_edge.visible = false
 	_root.add_child(_edge)
 
+	# Collected things fly over everything else.
+	_fly = FlyLayer.new()
+	_fly.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_fly)
+
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	visible = false
@@ -132,6 +173,7 @@ func _layout() -> void:
 	var tw := _target_pill.get_combined_minimum_size().x
 	var ty := m.y + 8 + (70.0 if portrait else 0.0)
 	_target_pill.position = Vector2((s.x - tw) * 0.5, ty)
+	_place_score()
 	_vario.position = Vector2(m.x + 10, s.y * 0.5 - _vario.custom_minimum_size.y * 0.5)
 	_vario.size = _vario.custom_minimum_size
 	_banner.size = Vector2(s.x - 80.0, 80)
@@ -149,6 +191,12 @@ func reset() -> void:
 	_banner.modulate.a = 0.0
 	_edge.visible = false
 	_fx.clear()
+	_fly.clear()
+	_score = 0
+	_score_shown = 0.0
+	_score_label.text = "0"
+	_stars_flying = 0
+	set_streak(0)
 
 
 ## Per-frame update while flying.
@@ -163,11 +211,12 @@ func update_flight(plane: PaperPlane, level: LevelRuntime, cam: Camera3D, time: 
 	# The speed turns warm when the plane is getting slow.
 	_speed.add_theme_color_override("font_color", Color("#c8423b") if plane.state.v < 6.0 else PENCIL)
 	_gusts.set_value(plane.gusts)
-	_stars.text = "★ %d/%d" % [level.stars_collected, level.stars_total()]
+	_stars.text = "★ %d/%d" % [maxi(0, level.stars_collected - _stars_flying), level.stars_total()]
 	_timer.text = "%.1f s" % time
 	_vario.set_vs(plane.state.vy)
 	(_stars.get_parent() as Control).visible = not free_mode
 	(_timer.get_parent() as Control).visible = not free_mode
+	_score_tag.visible = _score_on()
 	_heading.visible = not free_mode
 	if free_mode:
 		_target_label.text = "Free flight" if Settings.is_mobile else "Free flight  ·  %s for a photo" % OS.get_keycode_string(KEY_F2)
@@ -197,6 +246,136 @@ func _layout_target_pill() -> void:
 	_target_pill.reset_size()
 	var tw := _target_pill.get_combined_minimum_size().x
 	_target_pill.position.x = (s.x - tw) * 0.5
+	_place_score()
+
+
+## The score tag hangs under the right-hand tags, right-aligned with them (and drops below the
+## target tag if the two would touch, on a narrow screen), with the streak badge on its corner.
+func _place_score() -> void:
+	if _score_tag == null:
+		return
+	_score_tag.reset_size()
+	var sz := _score_tag.get_combined_minimum_size()
+	var right := _tr.position.x + _tr.get_combined_minimum_size().x
+	var y := _tr.position.y + _tr.get_combined_minimum_size().y + 2.0
+	var r := Rect2(Vector2(right - sz.x, y), sz)
+	var pill := Rect2(_target_pill.position, _target_pill.get_combined_minimum_size())
+	if r.grow(4.0).intersects(pill):
+		r.position.y = pill.end.y + 4.0
+	_score_tag.position = r.position
+	_score_tag.pivot_offset = sz * 0.5
+	_streak_badge.reset_size()
+	_streak_badge.position = r.position + Vector2(-_streak_badge.size.x - 2.0, (sz.y - _streak_badge.size.y) * 0.5)
+	_streak_badge.pivot_offset = _streak_badge.size * 0.5
+
+
+func _score_on() -> bool:
+	return show_score and not free_mode
+
+
+func _process(delta: float) -> void:
+	# The score counts up to the points that have landed, quickly when there is a lot to go.
+	if _score_shown < _score:
+		var real := delta / maxf(Engine.time_scale, 0.05)
+		_score_shown = minf(float(_score), _score_shown + maxf((_score - _score_shown) * 9.0, 60.0) * real)
+		var before := _score_label.text
+		_score_label.text = _thousands(roundi(_score_shown))
+		if _score_label.text.length() != before.length():
+			_place_score()
+
+
+static func _thousands(n: int) -> String:
+	var t := str(n)
+	var out := ""
+	while t.length() > 3:
+		out = "," + t.substr(t.length() - 3) + out
+		t = t.substr(0, t.length() - 3)
+	return t + out
+
+
+# --- Collecting -----------------------------------------------------------------------------
+
+## Something collected at world_pos flies up to its counter: "ring" (the ring into the target
+## tag), "star" (into the star tag), "roll" and "bonus" (points), "landing" (a burst of
+## sparkles). Its points fly into the score tag; without a score (lessons) they float instead.
+func collect(world_pos: Vector3, cam: Camera3D, kind: String, points: int, color := UIKit.GOLD) -> void:
+	var from := _from_screen(world_pos, cam)
+	var label := "+%d" % points
+	match kind:
+		"ring":
+			_fly.add({"kind": "ring", "from": from, "target": _target_pill, "color": UIKit.PATH, "size": 18.0,
+				"arrive": func(): _bump(_target_pill, 1.12)})
+		"star":
+			_stars_flying += 1
+			var star_tag := _stars.get_parent() as Control
+			_fly.add({"kind": "star", "from": from, "target": star_tag, "color": UIKit.GOLD, "size": 26.0, "dur": 0.75,
+				"arrive": func():
+					_stars_flying = maxi(0, _stars_flying - 1)
+					_bump(star_tag, 1.25)})
+		"bonus":
+			for k in 5:
+				_fly.add({"kind": "spark", "from": from + Vector2(randf_range(-40, 40), randf_range(-26, 26)),
+					"target": _score_tag, "color": color, "size": 17.0, "delay": 0.05 * k})
+		"landing":
+			if not _score_on():
+				return
+			# The landing's points split over a burst of sparkles from the landing spot.
+			var n := 10
+			for k in n:
+				var share := points / n + (1 if k < points % n else 0)
+				var a := TAU * k / n + randf_range(-0.3, 0.3)
+				_fly.add({"kind": "spark", "from": from, "burst": Vector2(cos(a), sin(a) * 0.7) * randf_range(50.0, 90.0),
+					"target": _score_tag, "color": color if k % 2 == 0 else UIKit.GOLD, "size": randf_range(16.0, 22.0),
+					"delay": 0.05 * k, "dur": 0.85, "arrive": func(): _add_points(share)})
+			return
+	if not _score_on():
+		float_text(world_pos, label, color if kind == "bonus" else UIKit.GOLD)
+		return
+	var big := kind == "bonus"
+	# The points start just below a ring and above a star, so the two don't sit on each other.
+	var dy := {"ring": 30.0, "star": -38.0}.get(kind, 0.0) as float
+	_fly.add({"kind": "text", "text": label, "from": from + Vector2(0, dy),
+		"target": _score_tag, "color": color if big else UIKit.GOLD, "size": 44.0 if big else 34.0,
+		"delay": 0.08 if kind in ["ring", "star"] else 0.0, "arrive": func(): _add_points(points)})
+
+
+## The ring streak, shown as a little badge on the score tag's corner from three in a row.
+func set_streak(n: int) -> void:
+	if n < 3 or not _score_on():
+		_streak_badge.visible = false
+		return
+	_streak_badge.text = "×%d" % n
+	_streak_badge.visible = true
+	_place_score()
+	_streak_badge.rotation = -0.12
+	_bump(_streak_badge, 1.5)
+
+
+func _add_points(n: int) -> void:
+	_score += n
+	_bump(_score_tag, 1.18)
+	# A soft tick that climbs while points keep pouring in.
+	var now := Time.get_ticks_msec()
+	_tick_pitch = minf(_tick_pitch + 0.06, 1.6) if now - _last_tick_ms < 260 else 1.0
+	_last_tick_ms = now
+	Audio.play("tick", -9.0, _tick_pitch)
+
+
+func _bump(c: Control, amount: float) -> void:
+	c.pivot_offset = c.size * 0.5
+	var tw := c.create_tween()
+	tw.tween_property(c, "scale", Vector2.ONE * amount, 0.07).set_ease(Tween.EASE_OUT)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Where a flyer starts: the thing's place on screen, kept on screen (from the bottom middle when
+## it is behind the camera).
+func _from_screen(world_pos: Vector3, cam: Camera3D) -> Vector2:
+	var s := Settings.viewport_size()
+	if cam == null or cam.is_position_behind(world_pos):
+		return Vector2(s.x * 0.5, s.y * 0.75)
+	var p := cam.unproject_position(world_pos)
+	return Vector2(clampf(p.x, 40.0, s.x - 40.0), clampf(p.y, 60.0, s.y - 40.0))
 
 
 func _update_edge_arrow(cam: Camera3D, target: Vector3) -> void:
@@ -475,3 +654,154 @@ class FxLayer extends Control:
 			draw_set_transform(cf.p, cf.a, Vector2(1.0, absf(sin(cf.a * 2.0)) * 0.8 + 0.2))
 			draw_rect(Rect2(-cf.s * 0.5, -cf.s * 0.3, cf.s, cf.s * 0.6), cf.col)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The score tag's little gold sparkle.
+class SparkleIcon extends Control:
+	func _init() -> void:
+		custom_minimum_size = Vector2(24, 28)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		FlyLayer.draw_sparkle(self, size * 0.5 + Vector2(0, 1), 11.0, UIKit.GOLD, Color("#c98a12"))
+		FlyLayer.draw_sparkle(self, size * 0.5 + Vector2(8, -8), 4.0, UIKit.GOLD, Color("#c98a12"))
+
+
+## Things collected in flight on their way up to their counters: each pops up where it was
+## collected, hangs there a moment, then swoops on a curve into its tag (shrinking, with a
+## sparkly trail) and bursts into little sparks as it lands.
+class FlyLayer extends Control:
+	const HOLD := 0.16
+	var _items: Array = []
+	var _bursts: Array = []
+	var _was_active := false
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func clear() -> void:
+		_items.clear()
+		_bursts.clear()
+		queue_redraw()
+
+	## item: {kind: ring|star|spark|text, from, target (Control), color, size, text?, delay?,
+	## dur?, burst? (a first outward hop, for sparkles), arrive? (Callable)}
+	func add(item: Dictionary) -> void:
+		item.t = -float(item.get("delay", 0.0))
+		item.dur = float(item.get("dur", 0.7))
+		item.side = 1.0 if randf() < 0.5 else -1.0
+		item.spin = randf_range(-1.0, 1.0)
+		item.trail = PackedVector2Array()
+		item.pos = item.from
+		item.scale = 0.0
+		_items.append(item)
+
+	func _process(delta: float) -> void:
+		# Real time, so the slow-motion bullseye moment doesn't hold the points back.
+		var dt := delta / maxf(Engine.time_scale, 0.05)
+		for i in range(_items.size() - 1, -1, -1):
+			var it: Dictionary = _items[i]
+			it.t += dt
+			if it.t < 0.0:
+				continue
+			var k: float = it.t / it.dur
+			var target: Control = it.target
+			var to: Vector2 = target.get_global_rect().get_center() if is_instance_valid(target) and target.is_visible_in_tree() else it.from + Vector2(0, -60)
+			var start: Vector2 = it.from + it.get("burst", Vector2.ZERO)
+			if k < HOLD:
+				# Pop up (a little overshoot) and drift up, or hop out of the burst.
+				var h := k / HOLD
+				it.scale = _back(h) * 1.15
+				it.pos = (it.from as Vector2).lerp(start, 1.0 - pow(1.0 - h, 3.0)) + Vector2(0, -14.0 * h)
+			else:
+				var u := clampf((k - HOLD) / (1.0 - HOLD), 0.0, 1.0)
+				var e := u * u * (3.0 - 2.0 * u)
+				e = lerpf(e, u * u, 0.5)
+				var a: Vector2 = start + Vector2(0, -14.0)
+				# A curve that leans to one side and up, so flyers fan out rather than stack.
+				var mid: Vector2 = (a + to) * 0.5
+				var ctrl: Vector2 = mid + (to - a).orthogonal().normalized() * (it.side * minf(140.0, (to - a).length() * 0.3)) + Vector2(0, -40)
+				it.pos = a.lerp(ctrl, e).lerp(ctrl.lerp(to, e), e)
+				it.scale = lerpf(1.15, 0.5, e)
+				var tr: PackedVector2Array = it.trail
+				tr.append(it.pos)
+				if tr.size() > 9:
+					tr.remove_at(0)
+				it.trail = tr
+			if k >= 1.0:
+				_burst(to, it.color)
+				if it.has("arrive"):
+					(it.arrive as Callable).call()
+				_items.remove_at(i)
+		for i in range(_bursts.size() - 1, -1, -1):
+			_bursts[i].t += dt
+			if _bursts[i].t > 0.35:
+				_bursts.remove_at(i)
+		var active := not _items.is_empty() or not _bursts.is_empty()
+		if active or _was_active:
+			queue_redraw()
+		_was_active = active
+
+	func _burst(at: Vector2, col: Color) -> void:
+		_bursts.append({"at": at, "t": 0.0, "col": col, "a": randf() * TAU})
+
+	static func _back(x: float) -> float:
+		var c := 2.2
+		var y := x - 1.0
+		return 1.0 + (c + 1.0) * y * y * y + c * y * y
+
+	func _draw() -> void:
+		for b in _bursts:
+			var t: float = b.t / 0.35
+			var r := lerpf(10.0, 34.0, 1.0 - pow(1.0 - t, 2.0))
+			for k in 6:
+				var a: float = b.a + TAU * k / 6.0
+				var d := Vector2(cos(a), sin(a))
+				draw_line(b.at + d * r * 0.55, b.at + d * r, Color(b.col, 1.0 - t), lerpf(3.5, 1.0, t), true)
+			draw_circle(b.at, lerpf(14.0, 4.0, t), Color(1, 1, 1, (1.0 - t) * 0.5))
+		for it in _items:
+			if it.t < 0.0:
+				continue
+			var col: Color = it.color
+			var tr: PackedVector2Array = it.trail
+			for j in tr.size():
+				var f := float(j + 1) / tr.size()
+				draw_circle(tr[j], 1.5 + 4.0 * f * it.scale, Color(col.lightened(0.35), 0.45 * f))
+			var p: Vector2 = it.pos
+			var s: float = it.scale
+			var sz: float = it.size * s
+			match it.kind:
+				"ring":
+					draw_arc(p, sz, 0, TAU, 32, Color(0.25, 0.1, 0.15, 0.25), sz * 0.5 + 3.0, true)
+					draw_arc(p, sz, 0, TAU, 32, col, sz * 0.45, true)
+					draw_arc(p, sz * 1.05, -2.4, -1.2, 10, Color(1, 1, 1, 0.75), sz * 0.14, true)
+				"star":
+					draw_set_transform(p, it.t * 5.0 * it.spin, Vector2.ONE)
+					draw_circle(Vector2.ZERO, sz * 1.3, Color(1.0, 0.9, 0.5, 0.25))
+					UIKit.draw_star(self, Vector2.ZERO, sz, col, Color("#c98a12"))
+					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				"spark":
+					draw_set_transform(p, it.t * 4.0 * it.spin, Vector2.ONE)
+					draw_sparkle(self, Vector2.ZERO, sz, col, col.darkened(0.3))
+					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				"text":
+					var font := UIKit.display_font()
+					var fs := int(it.size)
+					var w := font.get_string_size(it.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+					draw_set_transform(p, 0.0, Vector2.ONE * s)
+					var o := Vector2(-w.x * 0.5, fs * 0.35)
+					draw_string_outline(font, o, it.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 9, Color(0.3, 0.16, 0.05, 0.75))
+					draw_string(font, o, it.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	## A four-pointed twinkle with a white heart.
+	static func draw_sparkle(ci: CanvasItem, c: Vector2, r: float, fill: Color, edge: Color) -> void:
+		var pts := PackedVector2Array()
+		for i in 8:
+			var a := -PI * 0.5 + i * PI / 4.0
+			var rr := r if i % 2 == 0 else r * 0.32
+			pts.append(c + Vector2(cos(a), sin(a)) * rr)
+		ci.draw_colored_polygon(pts, fill)
+		pts.append(pts[0])
+		ci.draw_polyline(pts, edge, maxf(1.2, r * 0.12), true)
+		ci.draw_circle(c, r * 0.22, Color(1, 1, 1, 0.9))

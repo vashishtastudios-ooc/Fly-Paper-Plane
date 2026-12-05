@@ -182,6 +182,7 @@ func _synth_sfx() -> void:
 	out["splash"] = _wav(_splash(rng))
 	out["land"] = _wav(_chord([392.0, 493.9, 587.3, 784.0], 2.2))
 	out["click"] = _wav(_bell([1760.0], 0.08, 40.0, 0.18))
+	out["tick"] = _wav(_mix([_bell([2093.0, 4186.0], 0.14, 28.0, 0.16), _delay(_bell([3136.0], 0.1, 34.0, 0.08), 0.03)]))
 	out["roll"] = _wav(_whoosh(rng, 0.45, 0.1, 0.5, 0.55))
 	out["wind"] = _wav(_wind_loop(rng), true)
 	var birds := []
