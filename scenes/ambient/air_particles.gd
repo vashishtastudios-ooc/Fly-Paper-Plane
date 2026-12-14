@@ -1,21 +1,16 @@
 extends Node3D
-## Leaves and petals blowing past on the breeze, and drifting golden light motes, all following
-## the active camera. They drift along the same wind the trees sway in.
+## Small petals blowing past on the breeze, and drifting golden light motes, all following the
+## active camera. They drift along the same wind the trees sway in.
 
 ## The wind (as in shaders/foliage.gdshader).
 const WIND := Vector3(0.94, 0.0, 0.33)
-var _leaves: GPUParticles3D
 var _petals: GPUParticles3D
 var _motes: GPUParticles3D
 
 
 func _ready() -> void:
 	var mobile := Settings.is_mobile
-	# Leaves: green, yellow and orange, tumbling along the wind in gusts.
-	_leaves = _blower("Leaves", 90 if mobile else 230, Vector2(0.24, 0.3), 1.0,
-		[Color("#7fae55"), Color("#a8c45a"), Color("#f2c14e"), Color("#e8873a"), Color("#d9603b")])
-	add_child(_leaves)
-	# Petals: small pink and white ones, lighter, so they float and swirl more.
+	# Petals: small pink and white ones, light enough to float and swirl.
 	_petals = _blower("Petals", 50 if mobile else 130, Vector2(0.13, 0.15), 0.6,
 		[Color("#ffb3cf"), Color("#fff2f6"), Color("#ff8fb8"), Color("#ffd6e4")])
 	add_child(_petals)
@@ -62,17 +57,17 @@ func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		var p := cam.global_position
-		# The blowers sit ahead of the camera and a little upwind, so what they release streams
-		# across the view (the plane flies into it).
+		# The petals start ahead of the camera and a little upwind, so they stream across the
+		# view (the plane flies into them).
 		var fwd := -cam.global_basis.z
 		fwd.y = 0.0
 		fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
-		_leaves.global_position = p + fwd * 9.0 - WIND * 4.0 + Vector3(0, 1.5, 0)
 		_petals.global_position = p + fwd * 7.0 - WIND * 3.0 + Vector3(0, 1.0, 0)
 		_motes.global_position = p
 
 
-## Things blowing along the wind: `weight` 1 = leaves, lighter ones fall slower and swirl more.
+## Things blowing along the wind: the lower the `weight`, the slower they fall and the more they
+## swirl.
 func _blower(node_name: String, amount: int, size: Vector2, weight: float, cols: Array) -> GPUParticles3D:
 	var gp := GPUParticles3D.new()
 	gp.name = node_name

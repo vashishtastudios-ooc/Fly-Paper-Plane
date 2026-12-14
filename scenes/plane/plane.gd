@@ -171,7 +171,6 @@ var _visual: Node3D
 var _query := PhysicsShapeQueryParameters3D.new()
 var trail_style := "white"
 var _trail: PlaneTrail
-var _wind: PlaneWind
 var _sparkles: GPUParticles3D
 var _scraps: GPUParticles3D
 var _shock: MeshInstance3D
@@ -202,16 +201,12 @@ func _ready() -> void:
 	_query.collision_mask = 1 | 2
 	_query.collide_with_areas = false
 	_build_trails()
-	_wind = PlaneWind.new()
-	_wind.name = "Wind"
-	_visual.add_child(_wind)
 	_build_effects()
 	visible = false
 
 
 func _process(delta: float) -> void:
 	_update_flex(delta)
-	_wind.update(state.v, state.pitch, state.roll, _visual.rotation.z, mode == Mode.FLYING, delta)
 
 
 ## The wings flex like paper: tips lift in turns, gusts and half rolls (springing back with a
@@ -307,8 +302,6 @@ func launch(pos: Vector3, yaw: float) -> void:
 	mode = Mode.FLYING
 	visible = true
 	_trail.active = true
-	_wind.clear()
-	_wind.puff()
 	_apply_transform()
 	reset_physics_interpolation()
 	launched.emit()
@@ -322,7 +315,6 @@ func reset() -> void:
 		_spray.emitting = false
 	_trail.active = false
 	_trail.clear()
-	_wind.clear()
 
 
 func set_controls(x: float, y: float) -> void:
@@ -336,7 +328,6 @@ func use_gust() -> bool:
 	gusts -= 1.0
 	state.flap_v += gust_flap
 	state.v = minf(max_speed, state.v + gust_speed)
-	_wind.puff()
 	Audio.play("gust", -3.0)
 	gust_used.emit()
 	return true
@@ -1046,7 +1037,6 @@ func warm_effects(at: Vector3, on: bool) -> void:
 		m.global_position = at
 		m.scale = Vector3.ONE
 		m.visible = on
-	_wind.warm(on)
 	visible = on
 	if on:
 		global_position = at + Vector3(0.6, 0.2, 0)
