@@ -307,7 +307,7 @@ props/           One scene per prop: house, shop, civic building, clock tower, b
 scenes/plane/    Plane scene, flight model, procedural paper dart
 scenes/kid/      The kid who throws the plane
 scenes/gameplay/ Thermal, Star, Gate (ring), LandingPad, HazardLine (bunting / washing / rope)
-scenes/ambient/  Birds, butterflies, ducks, pedestrians, cyclists, falling leaves and motes
+scenes/ambient/  Birds, butterflies, ducks, pedestrians, cyclists, drifting petals and motes
 scenes/ui/       HUD, TouchControls, Menu, LevelIntro, Result, Pause, Hangar, SettingsMenu, Credits
 scripts/core/    MeshBuilder, TexGen (generated textures), Mats, PropMeshes, Batcher (MultiMesh), Prop
 scripts/level/   LevelData resource and LevelRuntime

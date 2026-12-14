@@ -33,7 +33,7 @@
 > Earn ribbons for soft, accurate landings and unlock new papers (graph paper, red origami, old map, newspaper and more), trails (rainbow ribbon, gold sparkles, confetti, comet glow) and wing stickers.
 >
 > COZY BY DESIGN
-> • Warm, hand-made look with falling leaves, birds, ducks and a fountain
+> • Warm, hand-made look with drifting petals, birds, ducks and a fountain
 > • Gentle generated music and wind
 > • Play in portrait or landscape, with touch, gamepad or keyboard
 > • No ads, no accounts, no internet needed, no data collected
