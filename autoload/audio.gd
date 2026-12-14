@@ -184,6 +184,7 @@ func _synth_sfx() -> void:
 	out["click"] = _wav(_bell([1760.0], 0.08, 40.0, 0.18))
 	out["tick"] = _wav(_mix([_bell([2093.0, 4186.0], 0.14, 28.0, 0.16), _delay(_bell([3136.0], 0.1, 34.0, 0.08), 0.03)]))
 	out["roll"] = _wav(_whoosh(rng, 0.45, 0.1, 0.5, 0.55))
+	out["ruffle"] = _wav(_ruffle(rng))
 	out["wind"] = _wav(_wind_loop(rng), true)
 	var birds := []
 	for i in 4:
@@ -275,6 +276,23 @@ func _whoosh(rng: RandomNumberGenerator, dur: float, a0: float, a1: float, amp: 
 		lp2 += (lp - lp2) * a * 0.35
 		var env := pow(sin(PI * pow(t, 0.7)), 1.6)
 		out[i] = (lp - lp2 * 0.7) * env * amp * 2.2
+	return out
+
+
+## Paper shivering in the wind: soft noise fluttering quickly, then slower and fading.
+func _ruffle(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var out := _buf(0.95)
+	var n := out.size()
+	var lp := 0.0
+	var lp2 := 0.0
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / n
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.32
+		lp2 += (lp - lp2) * 0.07
+		ph += TAU * lerpf(21.0, 9.0, t) * 0.95 / n
+		var beat := pow(0.5 + 0.5 * sin(ph), 1.8)
+		out[i] = (lp - lp2) * (0.2 + 0.8 * beat) * smoothstep(0.0, 0.1, t) * pow(1.0 - t, 1.7) * 0.75
 	return out
 
 

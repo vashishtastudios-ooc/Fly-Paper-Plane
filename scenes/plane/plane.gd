@@ -52,11 +52,17 @@ enum Mode { IDLE, FLYING, SLIDING, SKIMMING, LANDED, CRASHED }
 @export var gust_refill_time := 9.0
 @export var star_gust := 0.5
 ## Half roll (Q left, E right): how far over it tips, the time to tip over, the least time it
-## stays there (longer while the button is held) and the time to level out again.
+## stays there (longer while the button is held) and the least time after it before another.
 @export var half_roll_angle := 1.85
 @export var half_roll_in := 0.2
 @export var half_roll_hold := 0.16
 @export var half_roll_out := 0.3
+## Coming off the wingtip the paper is let go like a spring: it swings back through level, rocks a
+## few times and settles. How fast it rocks (rad/s), how soon it calms down, and how much the air
+## holds back the big first swing (that part fades as the rocking gets small).
+@export var wobble_rate := 9.0
+@export var wobble_calm := 0.15
+@export var wobble_drag := 1.8
 @export var launch_speed := 10.5
 @export var launch_pitch := 0.05
 @export var rising_air_threshold := 1.2
@@ -135,6 +141,12 @@ var _was_inside := false
 var _was_rising := false
 var _roll_t := -1.0
 var _roll_dir := 1.0
+## Where the tip started from (a new half roll can catch the plane still rocking).
+var _roll_from := 0.0
+var _roll_wait := 0.0
+## The wobble after a half roll: how far over (-1..1, as half_roll_amount) and how fast.
+var _wob := 0.0
+var _wob_v := 0.0
 ## -1 / 1 while the left / right roll button is held: the plane stays on that wingtip.
 var roll_hold := 0.0
 var _skid_t := 0.0
@@ -204,6 +216,10 @@ func _update_flex(dt: float) -> void:
 				target += 0.03
 			asym = -in_x * 0.018
 			flut = clampf((state.v - 11.0) / 8.0, 0.0, 1.0) * 0.011
+			# Rocking level again: each wingtip trails behind the swing, and the paper ruffles.
+			var swing := clampf(_wob_v / wobble_rate, -0.6, 0.6)
+			asym -= swing * 0.075
+			flut = maxf(flut, absf(swing) * 0.016)
 			if stalled:
 				target = -0.022 + sin(_flex_t * 6.0) * 0.014
 				flut = 0.006
@@ -212,7 +228,7 @@ func _update_flex(dt: float) -> void:
 	_bend_v += (target - _bend) * 160.0 * dt
 	_bend_v *= exp(-11.0 * dt)
 	_bend += _bend_v * dt
-	_asym = lerpf(_asym, asym, 1.0 - exp(-8.0 * dt))
+	_asym = lerpf(_asym, asym, 1.0 - exp(-(18.0 if absf(_wob_v) > 0.3 else 8.0) * dt))
 	_flut = lerpf(_flut, flut, 1.0 - exp(-6.0 * dt))
 	var model := _visual.get_node_or_null("Model") as MeshInstance3D
 	if model == null or model.mesh == null:
@@ -264,6 +280,9 @@ func launch(pos: Vector3, yaw: float) -> void:
 	roll_hold = 0.0
 	flight_time = 0.0
 	_roll_t = -1.0
+	_roll_wait = 0.0
+	_wob = 0.0
+	_wob_v = 0.0
 	_was_rising = false
 	_rising_cooldown = 0.0
 	_was_inside = false
@@ -311,23 +330,51 @@ func add_star_gust() -> void:
 
 ## Tips the plane over onto its left (-1) or right (1) wingtip and back level again.
 func half_roll(direction: float) -> void:
-	if mode != Mode.FLYING or _roll_t >= 0.0:
+	if mode != Mode.FLYING or _roll_t >= 0.0 or _roll_wait > 0.0:
 		return
+	_roll_from = _wob
+	_wob = 0.0
+	_wob_v = 0.0
 	_roll_t = 0.0
 	_roll_dir = signf(direction) if direction != 0.0 else 1.0
 	Audio.play("roll", -6.0, 1.1)
 
 
-## How far over a half roll has tipped the plane: -1 (onto the left wing) .. 1 (the right).
+## How far over a half roll has tipped the plane: -1 (onto the left wing) .. 1 (the right),
+## rocking either side of 0 as it settles afterwards.
 func half_roll_amount() -> float:
 	if _roll_t < 0.0:
-		return 0.0
-	var k := 1.0
-	if _roll_t < half_roll_in:
-		k = _roll_t / half_roll_in
-	elif _roll_t > half_roll_in + half_roll_hold:
-		k = 1.0 - (_roll_t - half_roll_in - half_roll_hold) / half_roll_out
-	return _roll_dir * smoothstep(0.0, 1.0, k)
+		return _wob
+	return lerpf(_roll_from, _roll_dir, smoothstep(0.0, 1.0, _roll_t / half_roll_in))
+
+
+## Lets go of the wingtip: from here the wobble swings the plane level.
+func _let_go() -> void:
+	_wob = half_roll_amount()
+	_wob_v = 0.0
+	_roll_t = -1.0
+	_roll_wait = half_roll_out
+	Audio.play("ruffle", -9.0, randf_range(0.94, 1.06))
+
+
+func _step_wobble(dt: float) -> void:
+	if _wob == 0.0 and _wob_v == 0.0:
+		return
+	_wob_v -= (wobble_rate * wobble_rate * _wob + (2.0 * wobble_calm * wobble_rate + wobble_drag * absf(_wob_v)) * _wob_v) * dt
+	_wob += _wob_v * dt
+	if absf(_wob) < 0.002 and absf(_wob_v) < 0.02:
+		_wob = 0.0
+		_wob_v = 0.0
+
+
+## Touching down: whatever is left of a half roll or its wobble levels out quickly.
+func _settle_roll(dt: float) -> void:
+	state.roll = _damp(state.roll, 0.0, 6.0, dt)
+	if _roll_t >= 0.0:
+		_wob = half_roll_amount()
+		_roll_t = -1.0
+	_wob = _damp(_wob, 0.0, 9.0, dt)
+	_wob_v = 0.0
 
 
 func forward() -> Vector3:
@@ -444,6 +491,8 @@ func _fly(dt: float) -> void:
 		_rising_cooldown = 3.0
 	_was_rising = rising
 
+	_roll_wait = maxf(0.0, _roll_wait - dt)
+	_step_wobble(dt)
 	if _roll_t >= 0.0:
 		var before := _roll_t
 		var turned := half_roll_in + half_roll_hold
@@ -451,10 +500,8 @@ func _fly(dt: float) -> void:
 		if before < turned and _roll_t >= turned:
 			rolls_done += 1
 			half_roll_done.emit()
-		if _roll_t > turned and before <= turned + dt and roll_hold == _roll_dir:
-			_roll_t = turned + dt * 0.5
-		if _roll_t >= turned + half_roll_out:
-			_roll_t = -1.0
+		if _roll_t >= turned and roll_hold != _roll_dir:
+			_let_go()
 
 	_apply_transform()
 	if level:
@@ -467,7 +514,11 @@ func _apply_transform() -> void:
 	rotation = Vector3(state.pitch, state.yaw, 0.0)
 	# A half roll tips from the turn's own bank to half_roll_angle on that side.
 	var tip := half_roll_amount()
-	_visual.rotation = Vector3(0, 0, -lerpf(state.roll, signf(tip) * half_roll_angle, absf(tip)))
+	# As it rocks, the nose wags and the plane slips a little from side to side, the way a real
+	# paper plane does (all in the model: the flight path itself stays true).
+	var swing := _wob_v / wobble_rate
+	_visual.rotation = Vector3(-0.22 * swing * swing, 0.16 * swing, -lerpf(state.roll, signf(tip) * half_roll_angle, absf(tip)))
+	_visual.position = Vector3(0.13 * swing, -0.1 * swing * swing, 0.0)
 
 
 # --- Collision and landing ------------------------------------------------------------------
@@ -595,7 +646,7 @@ func _skid(dt: float) -> void:
 	if state.v < 0.3 or _skid_t > 3.0:
 		_finish_landing()
 	state.pitch = _damp(state.pitch, 0.0, 6.0, dt)
-	state.roll = _damp(state.roll, 0.0, 6.0, dt)
+	_settle_roll(dt)
 	var fwd := Vector3(-sin(state.yaw), 0.0, -cos(state.yaw))
 	var step := fwd * state.v * dt * 0.6
 	if step.length() > 0.0005:
@@ -668,7 +719,7 @@ func _slide(dt: float) -> void:
 	_skid_t += dt
 	state.v *= exp(-slide_friction * dt)
 	state.pitch = _damp(state.pitch, 0.0, 8.0, dt)
-	state.roll = _damp(state.roll, 0.0, 6.0, dt)
+	_settle_roll(dt)
 	var fwd := Vector3(-sin(state.yaw), 0.0, -cos(state.yaw))
 	var step := fwd * state.v * dt
 	# Something in the way ahead (checked just above the floor): bonk.
@@ -766,7 +817,7 @@ func _skim(dt: float) -> void:
 	_skid_t += dt
 	state.v *= exp(-skim_friction * dt)
 	state.pitch = _damp(state.pitch, 0.02, 8.0, dt)
-	state.roll = _damp(state.roll, 0.0, 6.0, dt)
+	_settle_roll(dt)
 	var fwd := Vector3(-sin(state.yaw), 0.0, -cos(state.yaw))
 	var step := fwd * state.v * dt
 	var next := state.pos + step
