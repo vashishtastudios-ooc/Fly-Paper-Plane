@@ -41,6 +41,13 @@ static func create(props: Array, to_sun: Vector3) -> WindowBeams:
 				var t := t_max
 				if light.y < -0.05:
 					t = minf(t, maxf(0.3, (q.y - floor_y - 0.02) / -light.y))
+				# Never out through the side walls of a room that gives its size.
+				if o.has("room"):
+					var room: AABB = o.room
+					for axis in [0, 2]:
+						if absf(light[axis]) > 0.01 and n[axis] == 0.0:
+							var wall := room.end[axis] if light[axis] > 0.0 else room.position[axis]
+							t = minf(t, maxf(0.05, (wall - q[axis]) / light[axis]))
 				ends.append(q + light * t)
 				t_mid += t * 0.25
 			if t_mid < 0.8:

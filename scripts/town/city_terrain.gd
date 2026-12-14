@@ -12,7 +12,8 @@ const STREETS_Z := [120.0, 72.0, 24.0, -24.0, -72.0, -120.0, -168.0, -216.0, -26
 const STREET_W := 12.0
 const AVENUE_W := 16.0
 const ALLEY_W := 4.0
-## The west column of blocks has a wider alley down its middle at x = -72 (Flight 2's Alley Run).
+## The columns of blocks at x = -72 (Flight 2's Alley Run) and x = 72 (Flight 4's Knock, Knock)
+## have wider alleys.
 const WIDE_ALLEY_W := 6.0
 const ALLEY_RUN_X := -72.0
 const SIDEWALK := 2.2
@@ -44,7 +45,7 @@ static func blocks() -> Array[Rect2]:
 
 ## Width of the alleys inside a block.
 static func alley_width(block: Rect2) -> float:
-	return WIDE_ALLEY_W if block.get_center().x < -60.0 and block.get_center().x > -100.0 else ALLEY_W
+	return WIDE_ALLEY_W if absf(block.get_center().x) > 60.0 and absf(block.get_center().x) < 100.0 else ALLEY_W
 
 
 static func water_name(_x: float, _z: float) -> String:

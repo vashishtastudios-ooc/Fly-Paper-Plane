@@ -967,7 +967,7 @@ class KeyHint extends Control:
 	var k := 1.0
 
 	func _items() -> Array:
-		return [["Drag", "steer"], ["Gust", "lift"]] if Settings.touch_ui else [[Settings.key_label("turn_left"), Settings.key_label("turn_right"), "Turn"], [Settings.key_label("climb"), Settings.key_label("dive"), "Climb / Dive"], [Settings.key_label("roll_left"), Settings.key_label("roll_right"), "Sharp turn"], [Settings.key_label("gust").to_upper(), "Gust"]]
+		return [["Drag", "steer"], ["Gust", "lift"]] if Settings.touch_ui else [[Settings.key_label("turn_left"), Settings.key_label("turn_right"), "Turn"], [Settings.key_label("climb"), Settings.key_label("dive"), "Climb / Dive"], [Settings.key_label("roll_left"), Settings.key_label("roll_right"), "Half roll"], [Settings.key_label("gust").to_upper(), "Gust"]]
 
 	## Width needed for all the key caps and labels at height h.
 	func content_width(h: float) -> float:

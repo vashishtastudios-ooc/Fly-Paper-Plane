@@ -6,6 +6,11 @@ extends Prop
 ## Each lot: {"rect": Rect2 (local x, z, size x, size z), "storeys": int, "wall": Color,
 ## "brick": bool, "shop": bool, "awning": Color, "roof": Array of features ("tank", "hut", "ac",
 ## "garden", "skylight", "billboard", "antenna", "chimneys"), "parapet": bool, "seed": int}.
+## Optional "gf": height of the ground floor (GROUND_FLOOR unless given).
+## Optional "hollow": {"storey": int, "floors": int}: storeys left out for a CityHome to fill
+## (its walls, windows and rooms). Optional "rich": framed windows with sills, flower boxes, air
+## conditioners, balconies and drainpipes, for the buildings a flight passes close to
+## ("quiet_faces" keeps the bits that stick out off those faces).
 ## Optional "tunnel": {"storey": int, "x": local x of its centre, "w": width}: an apartment you can
 ## fly straight through along z, in one open window and out the other (Flight 3).
 ## Windows are flat panes in the mesh (not instances), so tall buildings stay cheap.
@@ -19,7 +24,12 @@ var lots: Array = []
 
 
 static func lot_top(lot: Dictionary) -> float:
-	return GROUND_FLOOR + (int(lot.storeys) - 1) * STOREY
+	return float(lot.get("gf", GROUND_FLOOR)) + (int(lot.storeys) - 1) * STOREY
+
+
+## Floor height of storey `s` (1 = the first floor up).
+static func storey_floor(lot: Dictionary, s: int) -> float:
+	return float(lot.get("gf", GROUND_FLOOR)) + (s - 1) * STOREY
 
 
 func _build(b: MeshBuilder) -> void:
@@ -42,14 +52,20 @@ func _lot(b: MeshBuilder, lot: Dictionary) -> void:
 	rng.seed = int(lot.get("seed", 1))
 	# Walls (no bottom face), a stone band over the ground floor and a cornice at the top.
 	var tun: Dictionary = lot.get("tunnel", {})
-	if tun.is_empty():
+	var hol: Dictionary = lot.get("hollow", {})
+	var gf := float(lot.get("gf", GROUND_FLOOR))
+	if not hol.is_empty():
+		b.box_mm(wall_mat, Vector3(x0, 0, z0), Vector3(x1, storey_floor(lot, hol.storey), z1), wall, 63 - 8)
+		b.box_mm(wall_mat, Vector3(x0, storey_floor(lot, hol.storey + hol.floors), z0), Vector3(x1, top, z1), wall, 63 - 4)
+	elif tun.is_empty():
 		b.box_mm(wall_mat, Vector3(x0, 0, z0), Vector3(x1, top, z1), wall, 63 - 8 - 4)
 	else:
 		for part in tunnel_parts(lot):
 			b.box_mm(wall_mat, part.position, part.end, wall, 63 - 8 if part.position.y > 0.0 else 63 - 8 - 4)
 		_tunnel_room(b, lot)
 	# (Sides only: its top would cover the floor of a 1st-floor fly-through apartment.)
-	b.box_mm(stone, Vector3(x0 - 0.08, GROUND_FLOOR - 0.12, z0 - 0.08), Vector3(x1 + 0.08, GROUND_FLOOR + 0.1, z1 + 0.08), trim, 63 - 8 - 4)
+	if hol.is_empty() or int(hol.storey) > 1:
+		b.box_mm(stone, Vector3(x0 - 0.08, gf - 0.12, z0 - 0.08), Vector3(x1 + 0.08, gf + 0.1, z1 + 0.08), trim, 63 - 8 - 4)
 	b.box_mm(stone, Vector3(x0 - 0.22, top - 0.32, z0 - 0.22), Vector3(x1 + 0.22, top, z1 + 0.22), trim, 63)
 	# Roof.
 	b.box_mm(Mats.get_mat("gravel"), Vector3(x0 + 0.2, top, z0 + 0.2), Vector3(x1 - 0.2, top + 0.03, z1 - 0.2), Color("#b7b0a3"), 4)
@@ -61,8 +77,14 @@ func _lot(b: MeshBuilder, lot: Dictionary) -> void:
 	var glass := Mats.get_mat("window_lit")
 	var frame := Mats.get_mat("solid")
 	var lit_cols := [Color("#8fb3cf"), Color("#a3c2d9"), Color("#f2d79a"), Color("#86a9c4")]
+	var rich: bool = lot.get("rich", false)
 	for s in range(1, int(lot.storeys)):
-		var y := GROUND_FLOOR + (s - 1) * STOREY + 0.75
+		var y := gf + (s - 1) * STOREY + 0.75
+		if not hol.is_empty() and s >= int(hol.storey) and s < int(hol.storey) + int(hol.floors):
+			continue
+		if rich:
+			_rich_windows(b, lot, s, rng)
+			continue
 		for face in 4:
 			var along := r.size.x if face < 2 else r.size.y
 			var n := maxi(1, int((along - 1.6) / WIN_SPACING))
@@ -86,6 +108,90 @@ func _lot(b: MeshBuilder, lot: Dictionary) -> void:
 		_roof_feature(b, r, top, str(f), rng)
 	if int(lot.get("fire_face", -1)) >= 0:
 		_fire_escape(b, r, int(lot.fire_face), int(lot.storeys))
+	if rich:
+		_drainpipes(b, r, top)
+
+
+## One storey of proper windows: frames with glazing bars, sills, and here and there a flower
+## box, an air conditioner or a little balcony.
+func _rich_windows(b: MeshBuilder, lot: Dictionary, s: int, rng: RandomNumberGenerator) -> void:
+	var r: Rect2 = lot.rect
+	var y0 := storey_floor(lot, s)
+	var quiet: Array = lot.get("quiet_faces", [])
+	for face in 4:
+		var out: Vector3 = [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT][face]
+		var along := r.size.x if face < 2 else r.size.y
+		var n := maxi(1, int((along - 1.6) / WIN_SPACING))
+		for i in n:
+			var t := (i + 0.5) / n
+			var c: Vector3
+			match face:
+				0: c = Vector3(lerpf(r.position.x, r.end.x, t), y0 + 1.5, r.position.y)
+				1: c = Vector3(lerpf(r.position.x, r.end.x, t), y0 + 1.5, r.end.y)
+				2: c = Vector3(r.position.x, y0 + 1.5, lerpf(r.position.y, r.end.y, t))
+				_: c = Vector3(r.end.x, y0 + 1.5, lerpf(r.position.y, r.end.y, t))
+			# Nothing over the windows of a fly-through apartment.
+			var tun: Dictionary = lot.get("tunnel", {})
+			if not tun.is_empty() and face < 2 and s == int(tun.storey) and absf(c.x - float(tun.x)) < float(tun.w) * 0.5 + 0.9:
+				continue
+			var basis := Basis(Vector3.UP, atan2(out.x, out.z))
+			inst("window", Transform3D(basis, c + out * 0.02))
+			var xf := Transform3D(basis, c)
+			b.box(Mats.get_mat("stone"), xf * Transform3D(Basis(), Vector3(0, 1.0, 0.06)), Vector3(1.6, 0.16, 0.12), Color("#e9dfcc"))
+			var roll := rng.randf()
+			# (The fire escape hangs over the middle windows of its face.)
+			if int(lot.get("fire_face", -1)) == face and absf(t - 0.5) < 0.3:
+				continue
+			if face in quiet:
+				if roll < 0.3:
+					inst("flowerbox", Transform3D(basis, c + out * 0.16 - Vector3(0, 0.95, 0)))
+			elif roll < 0.2:
+				_balcony(b, xf, lot.get("awning", Color("#c8423b")), rng)
+			elif roll < 0.45:
+				inst("flowerbox", Transform3D(basis, c + out * 0.16 - Vector3(0, 0.95, 0)))
+			elif roll < 0.62:
+				_window_ac(b, xf)
+
+
+func _window_ac(b: MeshBuilder, xf: Transform3D) -> void:
+	var metal := Mats.get_mat("metal")
+	b.box(metal, xf * Transform3D(Basis(), Vector3(0, -0.5, 0.22)), Vector3(0.7, 0.42, 0.44), Color("#dfe3e4"))
+	for k in 4:
+		b.box(metal, xf * Transform3D(Basis(), Vector3(0, -0.64 + k * 0.09, 0.445)), Vector3(0.58, 0.03, 0.01), Color("#8b9297"))
+	b.box(metal, xf * Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(0, -0.86, 0.14)), Vector3(0.05, 0.04, 0.5), Color("#4f5560"))
+
+
+## A little balcony with an iron railing and something on it: a chair, pots or a string of washing.
+func _balcony(b: MeshBuilder, xf: Transform3D, col: Color, rng: RandomNumberGenerator) -> void:
+	var metal := Mats.get_mat("metal")
+	var iron := Color("#3b3f46")
+	var fy := -1.28
+	b.box(Mats.get_mat("stone"), xf * Transform3D(Basis(), Vector3(0, fy, 0.45)), Vector3(2.1, 0.12, 0.9), Color("#ddd2bf"))
+	for yy in [0.35, 0.95]:
+		b.box(metal, xf * Transform3D(Basis(), Vector3(0, fy + yy, 0.87)), Vector3(2.1, 0.04, 0.04), iron)
+		for sx in [-1.03, 1.03]:
+			b.box(metal, xf * Transform3D(Basis(), Vector3(sx, fy + yy, 0.45)), Vector3(0.04, 0.04, 0.86), iron)
+	for k in 9:
+		b.box(metal, xf * Transform3D(Basis(), Vector3(-1.03 + k * 0.2575, fy + 0.5, 0.87)), Vector3(0.025, 0.9, 0.025), iron)
+	add_box_xf("wall", xf * Transform3D(Basis(), Vector3(0, fy + 0.45, 0.45)), Vector3(2.1, 1.05, 0.9))
+	if rng.randf() < 0.5:
+		for k in 3:
+			var p := xf * Vector3(-0.7 + k * 0.7, fy + 0.06, 0.68)
+			b.cylinder(Mats.get_mat("solid"), Transform3D(Basis(), p), 0.1, 0.14, 0.22, 8, Color("#c8703f"))
+			b.sphere(Mats.get_mat("foliage"), p + Vector3(0, 0.4, 0), Vector3(0.2, 0.24, 0.2), 3, 7, Color(TownBuilder.GREENS[k % 5]))
+	else:
+		# A towel over the railing.
+		b.box(Mats.get_mat("cloth"), xf * Transform3D(Basis(), Vector3(-0.35, fy + 0.62, 0.91)), Vector3(0.7, 0.7, 0.02), col)
+		b.box(Mats.get_mat("cloth"), xf * Transform3D(Basis(), Vector3(-0.35, fy + 0.62, 0.925)), Vector3(0.7, 0.12, 0.01), Color("#fbf6ea"))
+
+
+## A drainpipe down two corners.
+func _drainpipes(b: MeshBuilder, r: Rect2, top: float) -> void:
+	var metal := Mats.get_mat("metal")
+	for c in [Vector3(r.position.x + 0.5, 0, r.position.y - 0.08), Vector3(r.end.x - 0.5, 0, r.end.y + 0.08)]:
+		b.cylinder(metal, Transform3D(Basis(), c), 0.06, 0.06, top - 0.3, 6, Color("#6f8f86"))
+		for k in int(top / 3.0):
+			b.cylinder(metal, Transform3D(Basis(), c + Vector3(0, 1.5 + k * 3.0, 0)), 0.085, 0.085, 0.08, 6, Color("#5b766e"))
 
 
 ## Fly-through apartments: the room spans the tunnel width; each end wall (north = entry,
@@ -342,13 +448,41 @@ func _shopfront(b: MeshBuilder, r: Rect2, face: int, aw: Color) -> void:
 			a = Vector3(x1 + 0.04, 0, z0 + 0.8)
 			bb = Vector3(x1 + 0.04, 0, z1 - 0.8)
 	b.quad(glass, bb + Vector3(0, 0.5, 0), a + Vector3(0, 0.5, 0), a + Vector3(0, 2.7, 0), bb + Vector3(0, 2.7, 0), Color("#f3d9a2"))
+	# Panels, posts and a door in the middle, painted to go with the awning.
+	var solid := Mats.get_mat("solid")
+	var paint := aw.darkened(0.3)
+	var posts := 6
+	for i in posts + 1:
+		var p := a.lerp(bb, float(i) / posts)
+		_span(b, solid, p - (bb - a).normalized() * 0.07, p + (bb - a).normalized() * 0.07, out, 0.1, 0.15, 2.8, paint)
+	_span(b, solid, a, bb, out, 0.06, 0.15, 0.62, paint)
+	_span(b, solid, a, bb, out, 0.08, 2.62, 2.8, paint)
+	var d0 := a.lerp(bb, 0.5 - 0.6 / a.distance_to(bb))
+	var d1 := a.lerp(bb, 0.5 + 0.6 / a.distance_to(bb))
+	_span(b, solid, d0, d1, out, 0.12, 0.15, 2.62, aw)
+	_span(b, glass, d0.lerp(d1, 0.18), d0.lerp(d1, 0.82), out, 0.14, 1.1, 2.4, Color("#f3d9a2"))
 	# Striped awning sloping out over the sidewalk.
 	var n := 8
 	for i in n:
 		var p0 := a.lerp(bb, float(i) / n)
 		var p1 := a.lerp(bb, float(i + 1) / n)
 		var col := aw if i % 2 == 0 else Color("#fbf6ea")
-		b.quad(awning, p1 + Vector3(0, 3.3, 0), p0 + Vector3(0, 3.3, 0), p0 + out * 1.4 + Vector3(0, 2.7, 0), p1 + out * 1.4 + Vector3(0, 2.7, 0), col)
+		var top0 := p0 + Vector3(0, 3.3, 0)
+		var top1 := p1 + Vector3(0, 3.3, 0)
+		var low0 := p0 + out * 1.4 + Vector3(0, 2.7, 0)
+		var low1 := p1 + out * 1.4 + Vector3(0, 2.7, 0)
+		var drop := Vector3(0, -0.22, 0)
+		# Seen from above as well as from the street, with a short valance along the front.
+		b.quad(awning, top1, top0, low0, low1, col)
+		b.quad(awning, low1, low0, top0, top1, col)
+		b.quad(awning, low1, low0, low0 + drop, low1 + drop, col)
+		b.quad(awning, low1 + drop, low0 + drop, low0, low1, col)
+
+
+## A thin box along a shopfront from p to q, standing `d` out from the wall, from y0 to y1.
+func _span(b: MeshBuilder, mat: Material, p: Vector3, q: Vector3, out: Vector3, d: float, y0: float, y1: float, col: Color) -> void:
+	var r := AABB(p, Vector3.ZERO).expand(q).expand(p + out * d)
+	b.box_mm(mat, Vector3(r.position.x, y0, r.position.z), Vector3(r.end.x, y1, r.end.z), col)
 
 
 func _roof_feature(b: MeshBuilder, r: Rect2, top: float, f: String, rng: RandomNumberGenerator) -> void:
@@ -426,7 +560,12 @@ func _build_colliders() -> void:
 		var r: Rect2 = lot.rect
 		var top := lot_top(lot)
 		var c := Vector3(r.get_center().x, 0, r.get_center().y)
-		if (lot.get("tunnel", {}) as Dictionary).is_empty():
+		if lot.has("hollow"):
+			var y0 := storey_floor(lot, lot.hollow.storey)
+			var y1 := storey_floor(lot, lot.hollow.storey + lot.hollow.floors)
+			add_box("wall", c + Vector3(0, y0 * 0.5, 0), Vector3(r.size.x, y0, r.size.y))
+			add_box("wall", c + Vector3(0, (y1 + top) * 0.5, 0), Vector3(r.size.x, top - y1, r.size.y))
+		elif (lot.get("tunnel", {}) as Dictionary).is_empty():
 			add_box("wall", c + Vector3(0, top * 0.5, 0), Vector3(r.size.x, top, r.size.y))
 		else:
 			for part in tunnel_parts(lot):
