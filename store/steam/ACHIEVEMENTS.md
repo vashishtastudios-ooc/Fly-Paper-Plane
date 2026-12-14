@@ -29,7 +29,7 @@ Icons are drawn by `make_icons.py` (run `python store/steam/make_icons.py` from 
 | 11 | `air_60m` | Sky dweller | Spend an hour in the air |  |
 | 12 | `rings_100` | Ring master | Fly through 100 rings |  |
 | 13 | `stars_100` | Star catcher | Collect 100 stars |  |
-| 14 | `rolls_25` | Show-off | Do 25 barrel rolls |  |
+| 14 | `rolls_25` | Show-off | Do 25 half rolls |  |
 | 15 | `thermals_50` | Thermal rider | Ride rising air 50 times |  |
 | 16 | `gusts_100` | Puff power | Use 100 gusts |  |
 | 17 | `skips_10` | Stone skipper | Skip off the water 10 times |  |
@@ -45,7 +45,7 @@ Icons are drawn by `make_icons.py` (run `python store/steam/make_icons.py` from 
 | 27 | `hole_in_one` | Hole in one | Land a bullseye on your very first try at a flight |  |
 | 28 | `paper_cut` | Paper cut | Crash within a second of throwing |  |
 | 29 | `running_on_fumes` | Running on fumes | Land with every gust used up |  |
-| 30 | `show_off_supreme` | Show-off supreme | Do 3 barrel rolls in a single flight |  |
+| 30 | `show_off_supreme` | Show-off supreme | Do 3 half rolls in a single flight |  |
 | 31 | `thread_the_needle` | Thread the needle | Fly through 20 rings in a row without missing one |  |
 | 32 | `ghostbuster` | Ghostbuster | Land a flight faster than your own ghost |  |
 | 33 | `say_cheese` | Say cheese! | Take a photo in photo mode |  |

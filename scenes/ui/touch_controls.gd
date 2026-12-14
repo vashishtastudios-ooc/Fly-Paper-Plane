@@ -25,6 +25,8 @@ var stick := Vector2.ZERO
 var gust_charge := 3.0
 ## The Roll button is held while steering: a sharp turn instead of a roll.
 var sharp_held := false
+## The side the Roll button tipped the plane to (-1 left, 1 right).
+var roll_dir := 1.0
 
 var _canvas: Control
 var _stick_index := -1
@@ -142,9 +144,10 @@ func _on_press(index: int, p: Vector2) -> void:
 	if p.distance_to(_roll_center()) < ROLL_RADIUS + 12.0:
 		_roll_index = index
 		_flash_roll = 0.2
-		# A barrel roll toward the steering side; held while steering, also a sharp turn.
+		# A half roll toward the steering side; held while steering, also a sharp turn.
 		sharp_held = true
-		roll_pressed.emit(1.0 if stick.x >= 0.0 else -1.0)
+		roll_dir = 1.0 if stick.x >= 0.0 else -1.0
+		roll_pressed.emit(roll_dir)
 		_canvas.queue_redraw()
 		get_viewport().set_input_as_handled()
 		return

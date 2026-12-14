@@ -21,7 +21,7 @@ To try the touch controls on desktop, run with the user argument `--touch-ui`. I
 | Turn | A / D or Left / Right | Left stick | Drag on the left 60% of the screen |
 | Pull up / dive | W / S or Up / Down | Left stick | Drag up / down |
 | Gust | Space | A | Gust button |
-| Barrel roll | Q / E | LB / RB | Roll button |
+| Half roll (left / right) | Q / E | LB / RB | Roll button |
 | Throw | Enter or Space | A | "Throw the plane" |
 | Pause | Esc | Start | Pause button (top right) |
 
@@ -65,7 +65,7 @@ All flight constants are `@export` variables on **`scenes/plane/plane.gd`** (cla
 
 - **Pitch and roll:** stall below 4.6 m/s, stall pitch -0.45, trim -0.07, input gain 0.55, pitch range -0.75..0.5, pitch damping 2.6 (3.0 while stalled), roll 0.95 at rate 3.2, turn factor 1.2, input smoothing 10.
 - **Speed and sink:** gravity 9.8, drag 0.0075, speed 2.5..21, base sink 0.25 plus 0.45 per m/s below 6, ground effect under 1.8 m, flap damping 2.2.
-- **Gusts and tricks:** +3.4 flap and +1.8 speed per gust, 3 gusts refilling one per 9 s, +0.5 gust per star, 0.6 s barrel roll, launch at 10.5 m/s with pitch 0.05.
+- **Gusts and tricks:** +3.4 flap and +1.8 speed per gust, 3 gusts refilling one per 9 s, +0.5 gust per star, 0.66 s half roll onto one wingtip (longer while held), launch at 10.5 m/s with pitch 0.05.
 
 Other places to tune:
 

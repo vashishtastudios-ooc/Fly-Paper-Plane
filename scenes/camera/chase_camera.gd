@@ -158,7 +158,8 @@ func _update(delta: float, snap: bool) -> void:
 				# Responsive: the camera keeps right behind the plane through turns.
 				var follow_rate := RESPONSIVE_RATE if Settings.camera_style == "responsive" else smooth_rate
 				rate = launch_smooth_rate if _since_launch < launch_smooth_time else follow_rate
-				cam_roll = s.roll * roll_follow
+				# Leans a little with the turn, and a touch more with a half roll.
+				cam_roll = s.roll * roll_follow + plane.half_roll_amount() * 0.1
 				target_fov += clampf((s.v - 9.0) / 12.0, 0.0, 1.0) * speed_fov + _lift_s * 2.5
 				desired = _clamp_to_world(desired, p)
 				desired = _under_ceiling(p, desired)

@@ -154,7 +154,7 @@ func _rebuild() -> void:
 		["Distance flown", _distance(Profile.stat("distance"))],
 		["Rings flown through", str(st.call("rings"))],
 		["Stars collected", str(st.call("stars"))],
-		["Barrel rolls", str(st.call("rolls"))],
+		["Half rolls", str(st.call("rolls"))],
 		["Gusts used", str(st.call("gusts"))],
 		["Rising air rides", str(st.call("thermals"))],
 		["Skips off the water", str(st.call("skips"))],

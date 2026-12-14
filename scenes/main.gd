@@ -246,7 +246,7 @@ func _wire() -> void:
 			_last_stall_banner = now
 			hud.banner("Whoa, stalling! Nose down", Color("#ffb3a1"), 1.2))
 	# Lifetime stats for the Pilot log and achievements.
-	plane.barrel_roll_done.connect(func():
+	plane.half_roll_done.connect(func():
 		Profile.count("rolls")
 		if plane.rolls_done == 3 and not _lessons:
 			Profile.feat("rolls_3"))
@@ -260,7 +260,7 @@ func _wire() -> void:
 	plane.rising_air.connect(func(): hud.banner("Rising air! Wheee", UIKit.AIR, 1.2))
 	plane.wind_entered.connect(func():
 		hud.banner("Whoosh, a draught! Lean into it" if Game.level().map == "linden" else "Sea breeze! Lean into it", Color.WHITE, 1.4))
-	plane.barrel_roll_done.connect(func(): hud.collect(plane.state.pos, cam, "roll", 50))
+	plane.half_roll_done.connect(func(): hud.collect(plane.state.pos, cam, "roll", 50))
 	plane.landed.connect(_on_landed)
 	plane.skipped.connect(func(): hud.banner("Skip! Like a pebble", Color("#bfe3ff"), 0.9))
 	plane.crashed.connect(_on_crashed)
@@ -291,7 +291,7 @@ func _wire() -> void:
 		hud.collect(p, cam, "bonus", _pts, UIKit.BONUS))
 	kid.released.connect(_on_released)
 	touch.gust_pressed.connect(func(): plane.use_gust())
-	touch.roll_pressed.connect(func(d: float): plane.barrel_roll(d))
+	touch.roll_pressed.connect(func(d: float): plane.half_roll(d))
 	touch.pause_pressed.connect(pause_game)
 	# The very first flight is the flying lessons.
 	menu.level_chosen.connect(func(i: int): start_level(Game.LESSONS if not Game.lessons_done else i))
@@ -843,6 +843,12 @@ func _process(delta: float) -> void:
 			elif x < -0.2 and (Input.is_action_pressed("roll_left") or touch.sharp_held):
 				sharp = -1.0
 			plane.sharp_dir = sharp
+			var hold := 0.0
+			if touch.sharp_held:
+				hold = touch.roll_dir
+			elif Input.is_action_pressed("roll_left") != Input.is_action_pressed("roll_right"):
+				hold = -1.0 if Input.is_action_pressed("roll_left") else 1.0
+			plane.roll_hold = hold
 			Profile.add_air("" if Game.in_lessons() or free_flight else Game.level_id(Game.current_level), delta, plane.state.v * delta)
 			if free_flight:
 				var before := float(Profile.data.feats.get("free_time", 0.0))
@@ -889,11 +895,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif event.is_action_pressed("gust"):
 				plane.use_gust()
-			# Q / E always roll; held while turning that way they also sharpen the turn.
+			# Q tips onto the left wing, E onto the right (held: stays there). Held while turning that
+			# way they also sharpen the turn.
 			elif event.is_action_pressed("roll_left"):
-				plane.barrel_roll(-1.0)
+				plane.half_roll(-1.0)
 			elif event.is_action_pressed("roll_right"):
-				plane.barrel_roll(1.0)
+				plane.half_roll(1.0)
 
 
 func _notification(what: int) -> void:

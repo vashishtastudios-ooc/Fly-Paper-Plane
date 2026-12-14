@@ -1,7 +1,7 @@
 class_name PaperPlane
 extends Node3D
 ## The paper plane: custom glide kinematics at 60 Hz (no RigidBody), collision and landing
-## detection, gusts, barrel rolls, wingtip trails and crash/landing effects.
+## detection, gusts, half rolls, wingtip trails and crash/landing effects.
 ## All flight constants are exported so they can be tuned in the inspector.
 
 signal launched
@@ -10,7 +10,7 @@ signal wind_entered
 signal rising_air
 signal entered_thermal
 signal gust_used
-signal barrel_roll_done
+signal half_roll_done
 signal landed(info: Dictionary)
 signal crashed(message: String, kind: String)
 signal skipped
@@ -51,7 +51,12 @@ enum Mode { IDLE, FLYING, SLIDING, SKIMMING, LANDED, CRASHED }
 @export var gust_max := 3.0
 @export var gust_refill_time := 9.0
 @export var star_gust := 0.5
-@export var barrel_roll_time := 0.6
+## Half roll (Q left, E right): how far over it tips, the time to tip over, the least time it
+## stays there (longer while the button is held) and the time to level out again.
+@export var half_roll_angle := 1.85
+@export var half_roll_in := 0.2
+@export var half_roll_hold := 0.16
+@export var half_roll_out := 0.3
 @export var launch_speed := 10.5
 @export var launch_pitch := 0.05
 @export var rising_air_threshold := 1.2
@@ -130,6 +135,8 @@ var _was_inside := false
 var _was_rising := false
 var _roll_t := -1.0
 var _roll_dir := 1.0
+## -1 / 1 while the left / right roll button is held: the plane stays on that wingtip.
+var roll_hold := 0.0
 var _skid_t := 0.0
 ## First-touch values for a landing (a slide-in keeps the softness of its first touch).
 var _touch_impact := 0.0
@@ -182,7 +189,7 @@ func _process(delta: float) -> void:
 	_update_flex(delta)
 
 
-## The wings flex like paper: tips lift in turns, gusts and barrel rolls (springing back with a
+## The wings flex like paper: tips lift in turns, gusts and half rolls (springing back with a
 ## little wobble), sag and wobble in a stall, and the trailing edges flutter at speed.
 func _update_flex(dt: float) -> void:
 	_flex_t += dt
@@ -254,6 +261,7 @@ func launch(pos: Vector3, yaw: float) -> void:
 	stalled = false
 	rolls_done = 0
 	sharp_dir = 0.0
+	roll_hold = 0.0
 	flight_time = 0.0
 	_roll_t = -1.0
 	_was_rising = false
@@ -301,12 +309,25 @@ func add_star_gust() -> void:
 	gusts = minf(gust_max, gusts + star_gust)
 
 
-func barrel_roll(direction: float) -> void:
+## Tips the plane over onto its left (-1) or right (1) wingtip and back level again.
+func half_roll(direction: float) -> void:
 	if mode != Mode.FLYING or _roll_t >= 0.0:
 		return
 	_roll_t = 0.0
 	_roll_dir = signf(direction) if direction != 0.0 else 1.0
 	Audio.play("roll", -6.0, 1.1)
+
+
+## How far over a half roll has tipped the plane: -1 (onto the left wing) .. 1 (the right).
+func half_roll_amount() -> float:
+	if _roll_t < 0.0:
+		return 0.0
+	var k := 1.0
+	if _roll_t < half_roll_in:
+		k = _roll_t / half_roll_in
+	elif _roll_t > half_roll_in + half_roll_hold:
+		k = 1.0 - (_roll_t - half_roll_in - half_roll_hold) / half_roll_out
+	return _roll_dir * smoothstep(0.0, 1.0, k)
 
 
 func forward() -> Vector3:
@@ -424,11 +445,16 @@ func _fly(dt: float) -> void:
 	_was_rising = rising
 
 	if _roll_t >= 0.0:
+		var before := _roll_t
+		var turned := half_roll_in + half_roll_hold
 		_roll_t += dt
-		if _roll_t >= barrel_roll_time:
-			_roll_t = -1.0
+		if before < turned and _roll_t >= turned:
 			rolls_done += 1
-			barrel_roll_done.emit()
+			half_roll_done.emit()
+		if _roll_t > turned and before <= turned + dt and roll_hold == _roll_dir:
+			_roll_t = turned + dt * 0.5
+		if _roll_t >= turned + half_roll_out:
+			_roll_t = -1.0
 
 	_apply_transform()
 	if level:
@@ -439,11 +465,9 @@ func _fly(dt: float) -> void:
 func _apply_transform() -> void:
 	position = state.pos
 	rotation = Vector3(state.pitch, state.yaw, 0.0)
-	var extra := 0.0
-	if _roll_t >= 0.0:
-		var t := clampf(_roll_t / barrel_roll_time, 0.0, 1.0)
-		extra = _roll_dir * TAU * (t * t * (3.0 - 2.0 * t))
-	_visual.rotation = Vector3(0, 0, -state.roll - extra)
+	# A half roll tips from the turn's own bank to half_roll_angle on that side.
+	var tip := half_roll_amount()
+	_visual.rotation = Vector3(0, 0, -lerpf(state.roll, signf(tip) * half_roll_angle, absf(tip)))
 
 
 # --- Collision and landing ------------------------------------------------------------------
