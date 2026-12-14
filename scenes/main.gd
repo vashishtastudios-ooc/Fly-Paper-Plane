@@ -630,6 +630,7 @@ func _respawn_in_lesson() -> void:
 	var cp := _lessons.checkpoint()
 	plane.launch(cp[0], cp[1])
 	plane.state.v = 9.5
+	plane.state.boost = 0.0
 	plane.state.pitch = -0.05
 	Game.set_state(Game.State.FLYING)
 	cam.set_mode(ChaseCamera.Mode.FOLLOW, true)

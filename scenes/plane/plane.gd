@@ -63,7 +63,12 @@ enum Mode { IDLE, FLYING, SLIDING, SKIMMING, LANDED, CRASHED }
 @export var wobble_rate := 9.0
 @export var wobble_calm := 0.15
 @export var wobble_drag := 1.8
+## A proper overarm throw: it leaves the hand at launch_speed + throw_boost (50 km/h), and the air
+## soon takes the boost away again (this much of it per second), so the first bends of a flight
+## are met at much the same speed as before.
 @export var launch_speed := 10.5
+@export var throw_boost := 3.5
+@export var throw_fade := 1.5
 @export var launch_pitch := 0.05
 @export var rising_air_threshold := 1.2
 
@@ -102,6 +107,8 @@ class FlightState:
 	var v := 0.0
 	var vy := 0.0
 	var flap_v := 0.0
+	## What is left of the throw's extra speed (already part of v).
+	var boost := 0.0
 
 	func copy() -> FlightState:
 		var s := FlightState.new()
@@ -112,6 +119,7 @@ class FlightState:
 		s.v = v
 		s.vy = vy
 		s.flap_v = flap_v
+		s.boost = boost
 		return s
 
 
@@ -163,6 +171,7 @@ var _visual: Node3D
 var _query := PhysicsShapeQueryParameters3D.new()
 var trail_style := "white"
 var _trail: PlaneTrail
+var _wind: PlaneWind
 var _sparkles: GPUParticles3D
 var _scraps: GPUParticles3D
 var _shock: MeshInstance3D
@@ -193,12 +202,16 @@ func _ready() -> void:
 	_query.collision_mask = 1 | 2
 	_query.collide_with_areas = false
 	_build_trails()
+	_wind = PlaneWind.new()
+	_wind.name = "Wind"
+	_visual.add_child(_wind)
 	_build_effects()
 	visible = false
 
 
 func _process(delta: float) -> void:
 	_update_flex(delta)
+	_wind.update(state.v, state.pitch, state.roll, _visual.rotation.z, mode == Mode.FLYING, delta)
 
 
 ## The wings flex like paper: tips lift in turns, gusts and half rolls (springing back with a
@@ -268,7 +281,8 @@ func launch(pos: Vector3, yaw: float) -> void:
 	state.yaw = yaw
 	state.pitch = launch_pitch
 	state.roll = 0.0
-	state.v = launch_speed
+	state.v = launch_speed + throw_boost
+	state.boost = throw_boost
 	state.vy = 0.0
 	state.flap_v = 0.0
 	gusts = gust_max
@@ -293,6 +307,8 @@ func launch(pos: Vector3, yaw: float) -> void:
 	mode = Mode.FLYING
 	visible = true
 	_trail.active = true
+	_wind.clear()
+	_wind.puff()
 	_apply_transform()
 	reset_physics_interpolation()
 	launched.emit()
@@ -306,6 +322,7 @@ func reset() -> void:
 		_spray.emitting = false
 	_trail.active = false
 	_trail.clear()
+	_wind.clear()
 
 
 func set_controls(x: float, y: float) -> void:
@@ -319,6 +336,7 @@ func use_gust() -> bool:
 	gusts -= 1.0
 	state.flap_v += gust_flap
 	state.v = minf(max_speed, state.v + gust_speed)
+	_wind.puff()
 	Audio.play("gust", -3.0)
 	gust_used.emit()
 	return true
@@ -407,6 +425,10 @@ func step_state(s: FlightState, ix: float, iy: float, dt: float) -> float:
 	s.roll = _damp(s.roll, ix * bank, roll_rate, dt)
 	s.yaw -= s.roll * turn_rate * dt * clampf(s.v / 9.0, 0.6, 1.5)
 	s.v += (-gravity * sin(s.pitch) - drag * s.v * s.v) * dt
+	if s.boost > 0.0:
+		var left := _damp(s.boost, 0.0, throw_fade, dt)
+		s.v -= s.boost - left
+		s.boost = left if left > 0.01 else 0.0
 	s.v = clampf(s.v, min_speed, max_speed)
 	var h := s.pos.y - _surface_under(s.pos)
 	var ge := 1.0
@@ -914,8 +936,9 @@ func _build_effects() -> void:
 	pm.color_ramp = gt
 	_sparkles.process_material = pm
 	var q := QuadMesh.new()
-	q.size = Vector2(0.22, 0.22)
-	q.material = Mats.additive(Color(1, 0.9, 0.55), TexGen.get_tex("star_glint"), true)
+	q.size = Vector2(0.27, 0.27)
+	q.material = Mats.sparkle()
+	pm.anim_offset_max = 1.0
 	_sparkles.draw_pass_1 = q
 	add_child(_sparkles)
 
@@ -1023,6 +1046,7 @@ func warm_effects(at: Vector3, on: bool) -> void:
 		m.global_position = at
 		m.scale = Vector3.ONE
 		m.visible = on
+	_wind.warm(on)
 	visible = on
 	if on:
 		global_position = at + Vector3(0.6, 0.2, 0)

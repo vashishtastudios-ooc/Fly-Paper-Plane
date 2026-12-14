@@ -139,12 +139,9 @@ func _ready() -> void:
 		pm.color_ramp = gt2
 		q.size = Vector2(0.24, 0.24)
 		var glint := Color(1, 0.7, 0.4) if style == "lantern" else UIKit.AIR_GLOW
-		var gm := Mats.additive(glint * (1.2 if style == "golden" else 1.0), TexGen.get_tex("star_glint"), true)
-		# Fade out right in front of the camera.
-		gm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-		gm.distance_fade_min_distance = 1.5
-		gm.distance_fade_max_distance = 5.0
-		q.material = gm
+		# (They fade out right in front of the camera.)
+		q.material = Mats.sparkle(glint)
+		pm.anim_offset_max = 1.0
 	p.process_material = pm
 	p.draw_pass_1 = q
 	add_child(p)

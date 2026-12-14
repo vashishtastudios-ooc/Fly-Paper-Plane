@@ -161,6 +161,17 @@ static func _plain(rough: float) -> StandardMaterial3D:
 
 
 ## Unshaded additive material for glows, dots and beams.
+## Smooth twinkling glints for particles, tinted by each particle's colour (or with `paper`,
+## little tumbling rounds of paper). Set anim_offset_max = 1 on the process material, so every
+## particle gets its own random number.
+static func sparkle(tint := Color.WHITE, paper := false) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/trail_sparkle.gdshader")
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("is_paper", paper)
+	return m
+
+
 static func additive(color: Color, tex: Texture2D = null, billboard := false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

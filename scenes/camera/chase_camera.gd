@@ -15,6 +15,7 @@ enum Mode { MENU, INTRO, FOLLOW, ORBIT }
 @export var launch_smooth_time := 0.6
 @export var base_fov := 64.0
 @export var speed_fov := 11.0
+@export var launch_fov := 14.0
 ## Follow rate for the Responsive camera (Smooth uses smooth_rate).
 const RESPONSIVE_RATE := 13.0
 
@@ -161,6 +162,8 @@ func _update(delta: float, snap: bool) -> void:
 				# Leans a little with the turn, and a touch more with a half roll.
 				cam_roll = s.roll * roll_follow + plane.half_roll_amount() * 0.1
 				target_fov += clampf((s.v - 9.0) / 12.0, 0.0, 1.0) * speed_fov + _lift_s * 2.5
+				# The throw: the view opens wide as the plane leaps away, then settles.
+				target_fov += launch_fov * exp(-3.0 * _since_launch)
 				desired = _clamp_to_world(desired, p)
 				desired = _under_ceiling(p, desired)
 				desired = _avoid_walls(p + Vector3(0, 0.15, 0), desired)

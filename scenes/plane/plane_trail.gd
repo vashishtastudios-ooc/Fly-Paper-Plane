@@ -128,7 +128,10 @@ func _color(u: float, d: float, now: float, side: int) -> Color:
 			return Color(1.0 * sh, 0.74 * sh, 0.22, 0.85)
 		"confetti":
 			var cols := [Color("#e8546a"), Color("#f2c14e"), Color("#6fb4e8"), Color("#7fd08c"), Color("#c38be8")]
-			return Color(cols[int(floor(d * 1.6)) % cols.size()], 0.75)
+			# One colour melts into the next along the ribbon.
+			var k := d * 0.55 + side * 2.0
+			var i := int(floor(k))
+			return Color((cols[i % cols.size()] as Color).lerp(cols[(i + 1) % cols.size()], smoothstep(0.25, 0.75, k - i)), 0.78)
 		"comet":
 			return Color(Color("#ffb36b").lerp(Color("#bff4ff"), u), 0.95)
 	return Color(1, 1, 1, 0.6)
@@ -143,6 +146,8 @@ func set_style(s: String) -> void:
 	pm.spread = 30.0
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	pm.emission_box_extents = Vector3(0.32, 0.03, 0.05)
+	# A random number for each particle (see trail_sparkle.gdshader).
+	pm.anim_offset_max = 1.0
 	var shrink := Curve.new()
 	shrink.add_point(Vector2(0, 1))
 	shrink.add_point(Vector2(1, 0.15))
@@ -163,8 +168,8 @@ func set_style(s: String) -> void:
 			pm.scale_max = 1.3
 			pm.color_initial_ramp = _rainbow_ramp()
 			pm.color_ramp = _alpha_ramp()
-			q.size = Vector2(0.16, 0.16)
-			q.material = _additive_particles("star_glint")
+			q.size = Vector2(0.2, 0.2)
+			q.material = Mats.sparkle()
 			# And a few soft rainbow puffs off the tail.
 			var pm2 := pm.duplicate() as ParticleProcessMaterial
 			pm2.emission_box_extents = Vector3(0.08, 0.03, 0.05)
@@ -189,27 +194,37 @@ func set_style(s: String) -> void:
 			pm.scale_min = 0.5
 			pm.scale_max = 1.2
 			pm.color_ramp = _fade_ramp(Color(1.0, 0.86, 0.42))
-			q.size = Vector2(0.17, 0.17)
-			q.material = _additive_particles("star_glint")
+			q.size = Vector2(0.21, 0.21)
+			q.material = Mats.sparkle()
 		"confetti":
-			_fx.amount = _amt(44)
-			_fx.lifetime = 1.4
-			pm.initial_velocity_min = 0.5
-			pm.initial_velocity_max = 1.6
-			pm.gravity = Vector3(0, -2.4, 0)
-			pm.angular_velocity_min = -540.0
-			pm.angular_velocity_max = 540.0
-			pm.angle_max = 360.0
-			pm.scale_curve = null
+			# Glints in the party colours, and a few tiny rounds of paper tumbling down with them.
+			_fx.amount = _amt(34)
+			_fx.lifetime = 1.0
+			pm.initial_velocity_min = 0.2
+			pm.initial_velocity_max = 0.9
+			pm.gravity = Vector3(0, -0.5, 0)
+			pm.scale_min = 0.5
+			pm.scale_max = 1.25
 			pm.color_initial_ramp = _confetti_ramp()
-			q.size = Vector2(0.07, 0.045)
-			var cm := StandardMaterial3D.new()
-			cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			cm.vertex_color_use_as_albedo = true
-			cm.vertex_color_is_srgb = true
-			cm.cull_mode = BaseMaterial3D.CULL_DISABLED
-			cm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-			q.material = cm
+			pm.color_ramp = _alpha_ramp()
+			q.size = Vector2(0.2, 0.2)
+			q.material = Mats.sparkle()
+			var pm3 := pm.duplicate() as ParticleProcessMaterial
+			pm3.initial_velocity_min = 0.4
+			pm3.initial_velocity_max = 1.2
+			pm3.gravity = Vector3(0, -1.7, 0)
+			pm3.damping_min = 0.4
+			pm3.damping_max = 1.0
+			pm3.scale_min = 0.6
+			pm3.scale_max = 1.2
+			_fx2.amount = _amt(16)
+			_fx2.lifetime = 1.3
+			_fx2.process_material = pm3
+			var q3 := QuadMesh.new()
+			q3.size = Vector2(0.042, 0.042)
+			q3.material = Mats.sparkle(Color.WHITE, true)
+			_fx2.draw_pass_1 = q3
+			_fx2.visible = true
 		"comet":
 			_fx.amount = _amt(48)
 			_fx.lifetime = 0.55

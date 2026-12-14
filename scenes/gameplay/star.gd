@@ -104,8 +104,9 @@ func _ready() -> void:
 	pm.color_ramp = gt
 	_burst.process_material = pm
 	var bq := QuadMesh.new()
-	bq.size = Vector2(0.25, 0.25)
-	bq.material = Mats.additive(Color(0.9, 0.94, 1.0) if _night else Color(1, 0.9, 0.6), TexGen.get_tex("star_glint"), true)
+	bq.size = Vector2(0.3, 0.3)
+	bq.material = Mats.sparkle()
+	pm.anim_offset_max = 1.0
 	_burst.draw_pass_1 = bq
 	add_child(_burst)
 	_t = position.z * 0.37

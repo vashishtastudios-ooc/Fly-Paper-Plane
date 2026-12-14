@@ -242,8 +242,12 @@ func update_flight(plane: PaperPlane, level: LevelRuntime, cam: Camera3D, time: 
 		_layout_target_pill()
 		_update_edge_arrow(cam, tpos)
 	_update_floaters(cam, delta)
-	# Speed lines: from 50 km/h, strongest at the plane's top speed.
-	_fx.speed = clampf((plane.state.v - 14.0) / 7.0, 0.0, 1.0) if plane.mode == PaperPlane.Mode.FLYING else 0.0
+	# Speed lines: gently from 43 km/h, strongest at the plane's top speed.
+	_fx.speed = clampf((plane.state.v - 12.0) / 8.0, 0.0, 1.0) if plane.mode == PaperPlane.Mode.FLYING else 0.0
+	# They rush out from wherever the plane is heading.
+	var ahead := plane.state.pos + plane.velocity().normalized() * 60.0
+	if not cam.is_position_behind(ahead):
+		_fx.heading = cam.unproject_position(ahead)
 
 
 func _layout_target_pill() -> void:
@@ -591,7 +595,14 @@ class PaperVario extends Control:
 ## Screen effects under the tags: speed lines at high speed, ring pops, confetti.
 class FxLayer extends Control:
 	var speed := 0.0
+	## Where the plane is heading, on the screen: the speed lines spread out from there.
+	var heading := Vector2.ZERO
 	var _t := 0.0
+	var _centre := Vector2.ZERO
+	## Speed lines in flight: {a: angle, r: distance out (1 = the screen's edge), k: pace, w, l, t}.
+	var _streaks: Array = []
+	var _due := 0.0
+	static var _needle: ImageTexture
 	var _pops: Array = []
 	var _confetti: Array = []
 	var _rng := RandomNumberGenerator.new()
@@ -603,6 +614,7 @@ class FxLayer extends Control:
 	func clear() -> void:
 		_pops.clear()
 		_confetti.clear()
+		_streaks.clear()
 		speed = 0.0
 		queue_redraw()
 
@@ -617,8 +629,67 @@ class FxLayer extends Control:
 				"v": Vector2(_rng.randf_range(-40, 40), _rng.randf_range(160, 320)), "a": _rng.randf() * TAU,
 				"w": _rng.randf_range(-6.0, 6.0), "col": cols[i % cols.size()], "s": _rng.randf_range(6.0, 11.0)})
 
+	## A needle of light: pointed at both ends, brightest toward its leading tip, feathered edges.
+	static func _needle_tex() -> ImageTexture:
+		if _needle == null:
+			var w := 128
+			var h := 24
+			var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+			for x in w:
+				var u := (x + 0.5) / w
+				var along := pow(u, 1.4) * smoothstep(1.0, 0.86, u) * 1.15
+				var half := 0.25 + 0.75 * pow(u, 0.7) * sqrt(clampf((1.0 - u) * 5.0, 0.0, 1.0))
+				for y in h:
+					var v := absf((y + 0.5) / h * 2.0 - 1.0) / half
+					img.set_pixel(x, y, Color(1, 1, 1, clampf(along * exp(-v * v * 3.2) * smoothstep(1.0, 0.75, absf((y + 0.5) / h * 2.0 - 1.0)), 0.0, 1.0)))
+			img.generate_mipmaps()
+			_needle = ImageTexture.create_from_image(img)
+		return _needle
+
+	func _step_streaks(delta: float) -> void:
+		var mid := size * 0.5
+		# Never far off the middle, and never jumping.
+		var want := mid + (heading - mid).limit_length(size.y * 0.22) if heading != Vector2.ZERO else mid
+		_centre = want if _streaks.is_empty() else _centre.lerp(want, 1.0 - exp(-4.0 * delta))
+		if speed > 0.01:
+			_due += delta * lerpf(7.0, 58.0, speed)
+			while _due >= 1.0:
+				_due -= 1.0
+				_streaks.append({"a": _rng.randf() * TAU, "r": _rng.randf_range(0.42, 0.75), "k": _rng.randf_range(0.85, 1.3),
+					"w": _rng.randf_range(0.6, 1.5), "l": _rng.randf_range(0.7, 1.4), "t": 0.0})
+		for i in range(_streaks.size() - 1, -1, -1):
+			var st: Dictionary = _streaks[i]
+			st.t += delta
+			# Faster and faster toward the edge, the way near things rush past.
+			st.r *= exp(minf(delta, 0.05) * st.k * (0.75 + 1.0 * speed))
+			if st.r > 1.6 or st.t > 1.4:
+				_streaks.remove_at(i)
+
+	func _draw_streaks() -> void:
+		var reach := size * 0.5
+		var unit := size.y / 720.0
+		var tex := _needle_tex()
+		var uvs := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+		for st in _streaks:
+			# Spread over the screen's own shape, so they frame the view on any screen.
+			var out := Vector2(cos(st.a), sin(st.a)) * reach
+			var dir := out.normalized()
+			var side := dir.orthogonal()
+			var r0: float = st.r
+			var near: Vector2 = _centre + out * r0
+			var far: Vector2 = near + dir * (90.0 + 230.0 * speed) * st.l * r0 * unit
+			var half: float = (3.2 + 5.0 * r0) * st.w * unit
+			var alpha: float = smoothstep(0.0, 0.1, st.t) * lerpf(0.4, 0.95, speed) * smoothstep(0.0, 0.2, speed + 0.05)
+			alpha *= smoothstep(0.4, 0.62, r0)
+			# A faint cool shade round it keeps it visible against a bright sky.
+			for layer in 2:
+				var h: float = half * (1.9 if layer == 0 else 1.0)
+				var col := Color(0.35, 0.42, 0.6, alpha * 0.22) if layer == 0 else Color(1.0, 0.995, 0.97, alpha)
+				draw_colored_polygon(PackedVector2Array([near - side * h * 0.45, far - side * h, far + side * h, near + side * h * 0.45]), col, uvs, tex)
+
 	func _process(delta: float) -> void:
 		_t += delta
+		_step_streaks(delta)
 		for i in range(_pops.size() - 1, -1, -1):
 			_pops[i].t += delta
 			if _pops[i].t > 0.45:
@@ -631,27 +702,13 @@ class FxLayer extends Control:
 			if c.p.y > h + 20.0:
 				_confetti.remove_at(i)
 		# Redraw while anything is showing, plus one last frame to clear it.
-		var active := speed > 0.01 or not _pops.is_empty() or not _confetti.is_empty()
+		var active := not _streaks.is_empty() or not _pops.is_empty() or not _confetti.is_empty()
 		if active or _was_active:
 			queue_redraw()
 		_was_active = active
 
 	func _draw() -> void:
-		var s := size
-		var c := s * 0.5
-		if speed > 0.01:
-			# Streaks rushing out from the middle of the screen, more and longer the faster.
-			var n := int(10 + 26 * speed)
-			for i in n:
-				var a := float(i) / n * TAU + float(i * 37 % 11) * 0.11
-				var phase := fmod(_t * (1.6 + float(i % 5) * 0.3) + float(i) * 0.37, 1.0)
-				var dir := Vector2(cos(a), sin(a))
-				var r0 := lerpf(0.38, 1.1, phase) * s.length() * 0.5
-				var len := (60.0 + 140.0 * speed) * (0.6 + phase)
-				var alpha := (0.25 + 0.45 * speed) * sin(phase * PI)
-				# A faint dark edge keeps the white streak visible against a bright sky.
-				draw_line(c + dir * r0, c + dir * (r0 + len), Color(0.2, 0.15, 0.1, alpha * 0.25), 5.0, true)
-				draw_line(c + dir * r0, c + dir * (r0 + len), Color(1, 1, 1, alpha), 2.6, true)
+		_draw_streaks()
 		for p in _pops:
 			var t: float = p.t / 0.45
 			var r: float = lerpf(18.0, 110.0 if p.big else 70.0, 1.0 - pow(1.0 - t, 3.0))
