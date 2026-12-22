@@ -367,7 +367,7 @@ func go_menu() -> void:
 	cam.set_mode(ChaseCamera.Mode.MENU, true)
 	menu.open()
 	Audio.set_wind(0.0, false)
-	Audio.play_music("day")
+	Audio.play_music("menu")
 
 
 func start_level(index: int) -> void:
@@ -399,7 +399,7 @@ func start_level(index: int) -> void:
 	ghost.set_run(PackedFloat32Array())
 	level.build(data, town)
 	town.clear_trees_for_level(data)
-	Audio.play_music("night" if data.time_of_day == "dusk" else ("city" if data.map == "city" else "day"))
+	Audio.play_music("night" if data.time_of_day == "dusk" else data.map)
 	hud.reset()
 	hud.show_score = _lessons == null
 	plane.reset()
@@ -467,7 +467,7 @@ func start_free_flight(map_id: String) -> void:
 	var trees := data.duplicate() as LevelData
 	trees.route = null
 	town.clear_trees_for_level(trees)
-	Audio.play_music("city" if map_id == "city" else "day")
+	Audio.play_music(map_id)
 	hud.reset()
 	hud.free_mode = true
 	plane.reset()

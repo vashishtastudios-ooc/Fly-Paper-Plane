@@ -2,7 +2,7 @@
 
 A calm 3D paper-plane gliding game for Godot 4.4 (GDScript). A kid throws a folded notebook-paper plane from a balcony and you glide it across a golden-hour town to land softly on a target.
 
-Everything is built at runtime from primitives, procedural meshes, generated textures and synthesized audio. The project imports no models, images or sounds.
+Everything is built at runtime from primitives, procedural meshes, generated textures and synthesized sound effects. The project imports no models or images. The only sound files are the five music tracks in `res://music/`.
 
 ## Open and run
 
@@ -10,7 +10,7 @@ Everything is built at runtime from primitives, procedural meshes, generated tex
 2. In the Project Manager choose **Import**, pick `project.godot` in this folder, then **Import & Edit**.
 3. Press **F5**. The main scene is `scenes/main.tscn`.
 
-The first launch spends a second or two on "Folding the plane..." while it builds the town and textures. Music is synthesized on a worker thread and starts shortly after.
+The first launch spends a second or two on "Folding the plane..." while it builds the town and textures. Sound effects are synthesized on a worker thread at the same time.
 
 To try the touch controls on desktop, run with the user argument `--touch-ui`. In the editor, set this under *Project Settings > Editor > Run > Main Run Args*: `-- --touch-ui`. Mouse clicks then act as touches.
 

@@ -1,10 +1,13 @@
 extends Node
-## Synthesized audio: SFX, wind, birdsong and background music. No audio files are loaded.
-## Everything is rendered into small AudioStreamWAVs on worker threads at startup.
+## SFX, wind and birdsong are synthesized into small AudioStreamWAVs on worker threads at startup.
+## Background music is one looping Ogg per place, in res://music/.
 
 const RATE := 22050
 const MUSIC_RATE := 16000
 const SFX_POOL := 10
+const MUSIC_DIR := "res://music/%s.ogg"
+## Every music track, and the synthesized one that stands in while it has no file.
+const MUSIC := {"menu": "day", "linden": "day", "harbour": "day", "city": "city", "night": "night"}
 
 var _streams := {}           # name -> AudioStreamWAV (or Array of variants)
 var _pool: Array[AudioStreamPlayer] = []
@@ -15,8 +18,7 @@ var _birds: AudioStreamPlayer
 var _bird_timer := 2.0
 var _wind_target_db := -60.0
 var _wind_target_pitch := 1.0
-## The music track wanted ("day", "night" or "city"; "" = none). Tracks are synthesized at
-## startup (day first, so the menu has music quickly) and crossfade when the track changes.
+## The music track wanted (a key of MUSIC; "" = none). Tracks crossfade when it changes.
 var _music_wanted := ""
 var _music_playing := ""
 var _music_tween: Tween
@@ -46,7 +48,16 @@ func _ready() -> void:
 	_birds.volume_db = -14.0
 	add_child(_birds)
 	_tasks.append(WorkerThreadPool.add_task(_synth_sfx, false, "synth sfx"))
-	_tasks.append(WorkerThreadPool.add_task(_synth_music, false, "synth music"))
+	var stand_ins := {}   # synthesized track -> the tracks it stands in for
+	for track in MUSIC:
+		if ResourceLoader.exists(MUSIC_DIR % track):
+			var ogg: AudioStreamOggVorbis = load(MUSIC_DIR % track)
+			ogg.loop = true
+			_streams["music_" + track] = ogg
+		else:
+			stand_ins.get_or_add(MUSIC[track], []).append(track)
+	if not stand_ins.is_empty():
+		_tasks.append(WorkerThreadPool.add_task(_synth_music.bind(stand_ins), false, "synth music"))
 
 
 func _exit_tree() -> void:
@@ -111,7 +122,7 @@ func set_wind(speed: float, active: bool) -> void:
 	_wind_target_pitch = lerpf(0.7, 1.65, t)
 
 
-func play_music(track := "day") -> void:
+func play_music(track := "menu") -> void:
 	_music_wanted = track
 	var key := "music_" + track
 	if not _streams.has(key):
@@ -193,10 +204,13 @@ func _synth_sfx() -> void:
 	call_deferred("_on_synth_done", out)
 
 
-func _synth_music() -> void:
-	for track in ["day", "city", "night"]:
-		var w := _wav(_music_loop(MUSIC_TRACKS[track]), true, MUSIC_RATE)
-		call_deferred("_on_synth_done", {"music_" + track: w})
+func _synth_music(stand_ins: Dictionary) -> void:
+	for synth in stand_ins:
+		var w := _wav(_music_loop(MUSIC_TRACKS[synth]), true, MUSIC_RATE)
+		var done := {}
+		for track in stand_ins[synth]:
+			done["music_" + track] = w
+		call_deferred("_on_synth_done", done)
 
 
 ## The three tracks: tempo, two 4-chord sections (A then B, each played twice), the melody scale,

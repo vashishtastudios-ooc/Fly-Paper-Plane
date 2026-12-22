@@ -34,7 +34,7 @@
 >
 > COZY BY DESIGN
 > • Warm, hand-made look with drifting petals, birds, ducks and a fountain
-> • Gentle generated music and wind
+> • Gentle acoustic music for every place, and wind you can hear
 > • Play in portrait or landscape, with touch, gamepad or keyboard
 > • No ads, no accounts, no internet needed, no data collected
 
