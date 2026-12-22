@@ -39,6 +39,8 @@ enum Mode { IDLE, FLYING, SLIDING, SKIMMING, LANDED, CRASHED }
 @export var drag := 0.0075
 @export var min_speed := 2.5
 @export var max_speed := 21.0
+## Thickness of the air (LevelData.air): below 1 on the mountain.
+var air := 1.0
 @export var base_sink := 0.25
 @export var slow_sink_speed := 6.0
 @export var slow_sink_gain := 0.45
@@ -415,7 +417,7 @@ func step_state(s: FlightState, ix: float, iy: float, dt: float) -> float:
 		bank *= sharp_turn_gain
 	s.roll = _damp(s.roll, ix * bank, roll_rate, dt)
 	s.yaw -= s.roll * turn_rate * dt * clampf(s.v / 9.0, 0.6, 1.5)
-	s.v += (-gravity * sin(s.pitch) - drag * s.v * s.v) * dt
+	s.v += (-gravity * sin(s.pitch) - drag * air * s.v * s.v) * dt
 	if s.boost > 0.0:
 		var left := _damp(s.boost, 0.0, throw_fade, dt)
 		s.v -= s.boost - left
@@ -539,7 +541,7 @@ func _apply_transform() -> void:
 func _check_collisions(prev: Vector3, prev_vy: float) -> void:
 	var pos := state.pos
 	if Terrain.out_of_bounds(pos):
-		_crash("Whoosh! Out of town", "out", pos)
+		_crash("Whoosh! Off the mountain" if Terrain.map == "snow" else "Whoosh! Out of town", "out", pos)
 		return
 	# Analytic landing window around the pad.
 	if level and level.is_landing(prev, pos):
@@ -586,7 +588,7 @@ func _check_collisions(prev: Vector3, prev_vy: float) -> void:
 		var line_hit: Dictionary = level.hazard_hit(prev, pos)
 		if not line_hit.is_empty():
 			var tp: Vector3 = line_hit.point
-			_crash(line_hit.message, "line", Geometry3D.get_closest_point_to_segment(tp, prev, pos), tp)
+			_crash(line_hit.message, line_hit.get("kind", "line"), Geometry3D.get_closest_point_to_segment(tp, prev, pos), tp)
 			return
 	# Ground and water.
 	var ground := Terrain.ground_height(pos.x, pos.z)
@@ -612,6 +614,9 @@ func _message_for(kind: String, at: Vector3) -> String:
 		"glass": return "Bonk! Window closed"
 		"greenhouse": return "Bonk! Greenhouse glass"
 		"lamp": return "Clonk! Into a lamp"
+		"ice": return "Crack! Into the ice"
+		"snow": return "Flump! Into a snowdrift"
+		"cabin": return "Bonk! Into the cable car"
 		"furniture": return "Bonk! Into the furniture"
 		"banister": return "Clipped the banister!"
 		"ceiling": return "Bonk! Into the ceiling"

@@ -6,6 +6,8 @@ extends Node3D
 signal star_collected(pos: Vector3)
 signal ring_passed(pos: Vector3)
 signal bonus_ring_passed(pos: Vector3, points: int, message: String)
+## Something big happens in the flight (e.g. "Avalanche!"), for the banner.
+signal announced(text: String, color: Color)
 
 const THERMAL_SCENE := preload("res://scenes/gameplay/thermal.tscn")
 const STAR_SCENE := preload("res://scenes/gameplay/star.tscn")
@@ -14,7 +16,6 @@ const PAD_SCENE := preload("res://scenes/gameplay/landing_pad.tscn")
 const HAZARD_SCENE := preload("res://scenes/gameplay/hazard_line.tscn")
 
 const DOT_SPACING := 2.4
-const GATE_SPACING := 14.0
 const VISIBLE_GATES := 4
 const STAR_COUNT := 7
 const PREDICT_RANGE := 55.0
@@ -40,6 +41,10 @@ var stars_collected := 0
 var rings_passed := 0
 var bonus_points := 0
 var bonus_taken := false
+
+## The level's extra scene (LevelData.decor), if any. It may have reset(), flight_tick(pos),
+## hit(pos) (a message when it catches the plane, else "") and danger_text() (for the HUD).
+var decor: Node3D
 
 var _content: Node3D
 var _dots: MultiMeshInstance3D
@@ -129,7 +134,7 @@ func build(level_data: LevelData, town_builder: TownBuilder) -> void:
 			g.position = gp
 			_content.add_child(g)
 			gates.append(g)
-		off_g += GATE_SPACING
+		off_g += data.gate_spacing
 
 	if data.has_bonus_ring:
 		bonus_gate = GATE_SCENE.instantiate()
@@ -157,10 +162,14 @@ func build(level_data: LevelData, town_builder: TownBuilder) -> void:
 		_content.add_child(h)
 		hazards.append(h)
 
+	decor = null
 	if data.decor != "":
 		var decor_path := "res://scenes/gameplay/%s.tscn" % data.decor
 		if ResourceLoader.exists(decor_path):
-			_content.add_child((load(decor_path) as PackedScene).instantiate())
+			decor = (load(decor_path) as PackedScene).instantiate()
+			if "level" in decor:
+				decor.level = self
+			_content.add_child(decor)
 	_build_dots()
 	reset_progress()
 
@@ -279,6 +288,8 @@ func reset_progress() -> void:
 	rings_passed = 0
 	bonus_points = 0
 	bonus_taken = false
+	if decor and decor.has_method("reset"):
+		decor.reset()
 	for s in stars:
 		s.reset()
 	if bonus_gate:
@@ -318,6 +329,8 @@ func process_flight(prev: Vector3, pos: Vector3) -> void:
 			s.collect()
 			stars_collected += 1
 			star_collected.emit(s.global_position)
+	if decor and decor.has_method("flight_tick"):
+		decor.flight_tick(pos)
 	var changed := false
 	while next_gate < gates.size():
 		var g := gates[next_gate]
@@ -402,6 +415,10 @@ func pad_contact_point(pos: Vector3) -> Vector3:
 ## Checks the plane's movement against level and town hazard lines.
 ## Returns {"message", "point"} on contact, or an empty dictionary.
 func hazard_hit(prev: Vector3, pos: Vector3) -> Dictionary:
+	if decor and decor.has_method("hit"):
+		var caught: String = decor.hit(pos)
+		if caught != "":
+			return {"message": caught, "point": pos, "kind": "avalanche"}
 	var lines: Array = hazards.duplicate()
 	if town:
 		lines.append_array(town.hazard_lines)
@@ -410,6 +427,11 @@ func hazard_hit(prev: Vector3, pos: Vector3) -> Dictionary:
 		if pt != null:
 			return {"message": h.message(), "point": pt}
 	return {}
+
+
+## A warning to show under the target tag while something is after the plane ("" = none).
+func danger_text() -> String:
+	return decor.danger_text() if decor and decor.has_method("danger_text") else ""
 
 
 # --- Wayfinding ------------------------------------------------------------------------------
@@ -453,6 +475,7 @@ func clear_content() -> void:
 	if _content:
 		_content.queue_free()
 		_content = null
+	decor = null
 	thermals.clear()
 	winds.clear()
 	stars.clear()

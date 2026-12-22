@@ -3,7 +3,7 @@ extends Resource
 ## Everything that defines one flight. Positions are in world meters (town runs along -Z).
 
 @export var level_name := "Flight"
-## The map this flight is flown on (see Game.MAPS): "linden", "harbour" or "city".
+## The map this flight is flown on (see Game.MAPS): "linden", "harbour", "city" or "snow".
 @export var map := "linden"
 @export var short_goal := ""
 @export_multiline var goal_text := ""
@@ -43,6 +43,14 @@ extends Resource
 @export var pad_radius := 2.5
 @export var pad_name := "Landing spot"
 @export var par_time := 30.0
+
+@export_group("Speed")
+## The plane's top speed (m/s): higher on the mountain, where long dives keep feeding it.
+@export var top_speed := 21.0
+## How thick the air is (1 = town air). Thin mountain air holds the plane back less.
+@export var air := 1.0
+## Metres between the route's rings (further apart on fast flights).
+@export var gate_spacing := 14.0
 
 @export_group("Air and pickups")
 ## Each entry: {"x", "z", "radius", "strength", "top", "style"} where style is "golden" or "smoke".

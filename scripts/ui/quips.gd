@@ -33,6 +33,10 @@ const BY_KIND := {
 	"banner": ["Wrapped up like a present!", "You were meant to read it, not hug it."],
 	"sheet": ["Folded and put away!", "Fresh, clean and stuck.", "Now it smells of lavender."],
 	"washing": ["Pegged out to dry!", "One sock, one shirt, one plane."],
+	"ice": ["Brrr! Frozen solid.", "Ice to meet you!", "That icicle was there first."],
+	"snow": ["Snow angel! Sort of.", "Face first into the fluffy stuff."],
+	"cabin": ["Tickets, please!", "Next time, take the cable car."],
+	"avalanche": ["Swept away! Dig, dig, dig!", "The mountain sneezed.", "Snow way out!"],
 	"out": ["Off on an adventure without you.", "Bye bye, plane! See you next town."],
 	"stopped": ["So close! A little further next time.", "Nearly there! Keep the nose up."],
 	"ground": ["So close! A little further next time.", "The ground came up fast!"],
@@ -80,6 +84,10 @@ static func crash_tip(kind: String, near: bool) -> String:
 			return "Each wall of sheets has one gap, and it moves from side to side. Line up early!"
 		"washing":
 			return "Watch the washing lines: over one, under the next. The rings show the way."
+		"avalanche":
+			return "Dive to go faster: nose down keeps you ahead of the snow."
+		"ice":
+			return "Look past the next ring and start your turn early."
 		"out":
 			return "Follow the dotted line and the arrow at the top to stay on course."
 	return "Follow the dotted line through the rings: it always leads to the landing spot."

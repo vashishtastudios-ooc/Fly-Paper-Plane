@@ -347,8 +347,12 @@ func _layout() -> void:
 			_grid(shown, area, 2 if portrait else 4, k, 1.05)
 		_page.queue_redraw()
 		_soon_note.add_theme_font_size_override("font_size", int(26 * k))
-		_soon_note.position = Vector2(inner_x + 20.0 * k, page.size.y - 70.0 * k)
-		_soon_note.size = Vector2(page.size.x - inner_x - 60.0 * k, 40.0 * k)
+		# At the foot of the page, past the last card when the bottom row is not full.
+		var note_x := inner_x + 20.0 * k
+		if _screen == "maps" and not portrait and shown.size() > 3 and _page.doodle_rect.size.x > 0.0:
+			note_x = _page.doodle_rect.position.x + _page.doodle_rect.size.x * 0.72
+		_soon_note.position = Vector2(note_x, page.size.y - 70.0 * k)
+		_soon_note.size = Vector2(page.size.x - note_x - 40.0 * k, 40.0 * k)
 		# Buttons under the page: Hangar, Play, Back on Flights; Back on Maps.
 		var base_y := page.end.y - play_size.y * 0.25
 		_play.size = play_size

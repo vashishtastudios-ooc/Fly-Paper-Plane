@@ -161,7 +161,7 @@ func _update(delta: float, snap: bool) -> void:
 				rate = launch_smooth_rate if _since_launch < launch_smooth_time else follow_rate
 				# Leans a little with the turn, and a touch more with a half roll.
 				cam_roll = s.roll * roll_follow + plane.half_roll_amount() * 0.1
-				target_fov += clampf((s.v - 9.0) / 12.0, 0.0, 1.0) * speed_fov + _lift_s * 2.5
+				target_fov += clampf((s.v - 9.0) / 12.0, 0.0, 1.5) * speed_fov + _lift_s * 2.5
 				# The throw: the view opens wide as the plane leaps away, then settles.
 				target_fov += launch_fov * exp(-3.0 * _since_launch)
 				desired = _clamp_to_world(desired, p)
@@ -267,6 +267,8 @@ func _ceiling_above(p: Vector3, reach: float) -> float:
 ## Keeps the camera above ground/water (0.5 m) except when following the plane under the arch.
 func _clamp_to_world(p: Vector3, subject: Vector3) -> Vector3:
 	var under_arch := Terrain.map == "linden" and absf(subject.z - Terrain.RIVER_Z) < 8.5 and subject.y < 1.2 and absf(subject.x) < 14.0
+	if Terrain.map == "snow":
+		p = SnowTerrain.keep_inside(p)
 	var ground := Terrain.surface_height(p.x, p.z)
 	if under_arch:
 		p.y = maxf(p.y, Terrain.WATER_Y + 0.3)

@@ -197,6 +197,35 @@ static func _build(kind: String) -> Mesh:
 					var tone := lerpf(0.86, 1.08, f) * (1.0 if k % 2 == 0 else 0.93)
 					b.tri_n(km, top, p0, p1, Vector3(0, 1, 0), (p0 - Vector3(0, y0, 0) + lift).normalized(), (p1 - Vector3(0, y0, 0) + lift).normalized(), Color(tone, tone, tone))
 					b.tri_n(km, Vector3(0, y0 + 0.3, 0), p1, p0, Vector3.DOWN, Vector3.DOWN, Vector3.DOWN, Color(0.5, 0.55, 0.52))
+		"snow_fir":
+			# A fir laden with snow, about 7.4 m tall and 4 m wide, base at origin.
+			var sn := Mats.get_mat("solid")
+			b.cylinder(Mats.get_mat("wood"), Transform3D(), 0.26, 0.2, 1.4, 6, Color("#6f5444"), false, true)
+			for tier in 5:
+				var f := tier / 4.0
+				var rad := lerpf(2.0, 0.72, f)
+				var y0 := lerpf(0.9, 5.2, f)
+				var y1 := y0 + lerpf(2.3, 2.1, f)
+				var n := 14
+				var tip := Vector3(0, y1, 0)
+				for k in n:
+					var p := []
+					var q := []
+					var nr := []
+					for e: int in [k, k + 1]:
+						var a := TAU * e / n + tier * 0.5
+						var out: float = rad * (1.0 if e % 2 == 0 else 0.78)
+						var d := Vector3(sin(a), 0, cos(a))
+						p.append(d * out + Vector3(0, y0 + (0.0 if e % 2 == 0 else 0.22), 0))
+						# Snow lies on the top two thirds of each bough, its edge scalloped.
+						var sf := 0.93 if e % 2 == 0 else 0.8
+						q.append(tip.lerp(p[-1], sf) + Vector3(0, 0.09, 0))
+						nr.append((d + Vector3(0, 0.8, 0)).normalized())
+					var green := Color("#3f6f52") if k % 2 == 0 else Color("#35614a")
+					b.tri_n(sn, tip + Vector3(0, 0.07, 0), q[0], q[1], Vector3.UP, nr[0], nr[1], Color("#e3ebf6") if k % 2 == 0 else Color("#d3deee"))
+					b.tri_n(sn, tip.lerp(p[0], 0.5), p[0], p[1], nr[0], nr[0], nr[1], green)
+					b.tri_n(sn, tip.lerp(p[0], 0.5), p[1], tip.lerp(p[1], 0.5), nr[0], nr[1], nr[1], green)
+					b.tri_n(sn, Vector3(0, y0 + 0.5, 0), p[1], p[0], Vector3.DOWN, Vector3.DOWN, Vector3.DOWN, Color("#1f3d30"))
 		"trunk":
 			# Height 1 (scale Y per instance), base at origin.
 			b.cylinder(Mats.get_mat("wood"), Transform3D(), 0.17, 0.12, 1.0, 6, Color("#8a6a52"), false, true)

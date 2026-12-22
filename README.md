@@ -64,7 +64,7 @@ Platform settings applied through feature tags:
 All flight constants are `@export` variables on **`scenes/plane/plane.gd`** (class `PaperPlane`). Select the `Plane` node in `scenes/plane/plane.tscn` or `scenes/main.tscn` to edit them in the inspector. The defaults match the specification exactly:
 
 - **Pitch and roll:** stall below 4.6 m/s, stall pitch -0.45, trim -0.07, input gain 0.55, pitch range -0.75..0.5, pitch damping 2.6 (3.0 while stalled), roll 0.95 at rate 3.2, turn factor 1.2, input smoothing 10.
-- **Speed and sink:** gravity 9.8, drag 0.0075, speed 2.5..21, base sink 0.25 plus 0.45 per m/s below 6, ground effect under 1.8 m, flap damping 2.2.
+- **Speed and sink:** gravity 9.8, drag 0.0075, speed 2.5..21, base sink 0.25 plus 0.45 per m/s below 6, ground effect under 1.8 m, flap damping 2.2. A level can raise the top speed (`top_speed`) and thin the air (`air`): the mountain uses 27 and 0.7.
 - **Gusts and tricks:** +3.4 flap and +1.8 speed per gust, 3 gusts refilling one per 9 s, +0.5 gust per star, 0.66 s half roll onto one wingtip (longer while held), launch at 10.5 m/s with pitch 0.05.
 
 Other places to tune:
@@ -183,6 +183,23 @@ There is no failing. A crash puts the plane straight back in the air at the star
 - Closed windows, greenhouse glass, hanging lamps, furniture and the banister crash the plane. Warm air rises off the bedroom radiator, the patio, the greenhouse, the hall's floor grate and the music room.
 - The secret line: line up left from the attic, go through the bedroom's left window and the small hatch beside the door (the purple bonus ring, +300), then out the study's left window and in at the stairwell house's left window.
 - Houses are `props/open_house.tscn` with `layout` set to `attic` (with `north_window`), `bedroom`, `stairwell`, `greenhouse`, `stair_up`, `playroom`, `library`, `music_room` or `cottage`.
+
+### Snowpeak Mountain
+
+The fast map: one mountain, 550 m high and about 1.9 km long, flown from the top to the bottom at up to 97 km/h.
+
+| Flight | From | To | Length |
+|---|---|---|---|
+| First Tracks | The summit gate | The ski lodge deck | 1,000 m, about 46 s |
+| The Ice Gorge | The lodge balcony | The frozen lake | 700 m, about 32 s |
+| Twinkle Town (dusk) | The cable-car platform by the frozen waterfall | The cocoa stand | 490 m, about 27 s |
+| Avalanche Express | The summit gate | The great tree in the village square | 2 km, about 100 s |
+
+- `SnowTerrain` describes the mountain by `s` (metres down the run) and `u` (metres right of its middle). Its `LINE` is the racing line: the flags, the gaps in the forest and the flights all follow it.
+- `SnowBuilder` builds it top to bottom: slalom, ski jump, forest, timber tunnel, lodge, ice gorge and cave, frozen waterfall, lake, village and square, with a moving cable car.
+- **The avalanche** (`decor = "avalanche"`, `scenes/gameplay/avalanche.gd`) lets go partway down the slalom and chases the plane to the tunnel. It is always slower than a good dive and faster than a dawdle. Getting away is worth +500. On PC a small mirror shows it coming.
+- The map uses plain soft shadows and no screen-space reflections: between the ice walls those took the frame rate from about 180 to 65.
+- `store/level_tools/make_snow.gd` is the script that wrote `levels/snow_1.tres` to `snow_4.tres`.
 
 Each level is a `LevelData` resource in `levels/level_N.tres`. You can edit them in the inspector. Each one holds:
 

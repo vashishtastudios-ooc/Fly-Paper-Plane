@@ -131,6 +131,8 @@ func switch_map(id: String) -> void:
 		nt = HarbourBuilder.new()
 	elif id == "city":
 		nt = CityBuilder.new()
+	elif id == "snow":
+		nt = SnowBuilder.new()
 	else:
 		nt = load("res://scenes/town/town.tscn").instantiate()
 	nt.name = "Town"
@@ -259,7 +261,8 @@ func _wire() -> void:
 	Profile.achievement_unlocked.connect(func(d: Dictionary): hud.banner("Achievement: " + str(d.title), UIKit.GOLD, 1.8))
 	plane.rising_air.connect(func(): hud.banner("Rising air! Wheee", UIKit.AIR, 1.2))
 	plane.wind_entered.connect(func():
-		hud.banner("Whoosh, a draught! Lean into it" if Game.level().map == "linden" else "Sea breeze! Lean into it", Color.WHITE, 1.4))
+		var gust: String = {"linden": "Whoosh, a draught! Lean into it", "snow": "Mountain wind! Lean into it"}.get(Game.level().map, "Sea breeze! Lean into it")
+		hud.banner(gust, Color.WHITE, 1.4))
 	plane.half_roll_done.connect(func(): hud.collect(plane.state.pos, cam, "roll", 50))
 	plane.landed.connect(_on_landed)
 	plane.skipped.connect(func(): hud.banner("Skip! Like a pebble", Color("#bfe3ff"), 0.9))
@@ -285,6 +288,7 @@ func _wire() -> void:
 		plane.add_star_gust()
 		hud.collect(p, cam, "star", 100))
 	level.ring_passed.connect(_on_ring)
+	level.announced.connect(func(text: String, color: Color): hud.banner(text, color, 1.6))
 	level.bonus_ring_passed.connect(func(p: Vector3, _pts: int, msg: String):
 		Audio.play("bonus", 0.0)
 		hud.banner(msg, UIKit.BONUS, 1.8)
@@ -398,6 +402,8 @@ func start_level(index: int) -> void:
 		_lessons.visible = false
 	ghost.set_run(PackedFloat32Array())
 	level.build(data, town)
+	plane.max_speed = data.top_speed
+	plane.air = data.air
 	town.clear_trees_for_level(data)
 	Audio.play_music("night" if data.time_of_day == "dusk" else data.map)
 	hud.reset()
@@ -470,6 +476,8 @@ func start_free_flight(map_id: String) -> void:
 	Audio.play_music(map_id)
 	hud.reset()
 	hud.free_mode = true
+	plane.max_speed = data.top_speed
+	plane.air = data.air
 	plane.reset()
 	plane.gust_refill_time = 2.0
 	menu_plane.visible = false

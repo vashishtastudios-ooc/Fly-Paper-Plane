@@ -7,7 +7,9 @@ const MUSIC_RATE := 16000
 const SFX_POOL := 10
 const MUSIC_DIR := "res://music/%s.ogg"
 ## Every music track, and the synthesized one that stands in while it has no file.
-const MUSIC := {"menu": "day", "linden": "day", "harbour": "day", "city": "city", "night": "night"}
+const MUSIC := {"menu": "day", "linden": "day", "harbour": "day", "city": "city", "night": "night", "snow": "city"}
+## Tracks that share another track's file until they have their own.
+const MUSIC_ALIAS := {"snow": "city"}
 
 var _streams := {}           # name -> AudioStreamWAV (or Array of variants)
 var _pool: Array[AudioStreamPlayer] = []
@@ -50,8 +52,9 @@ func _ready() -> void:
 	_tasks.append(WorkerThreadPool.add_task(_synth_sfx, false, "synth sfx"))
 	var stand_ins := {}   # synthesized track -> the tracks it stands in for
 	for track in MUSIC:
-		if ResourceLoader.exists(MUSIC_DIR % track):
-			var ogg: AudioStreamOggVorbis = load(MUSIC_DIR % track)
+		var file: String = track if ResourceLoader.exists(MUSIC_DIR % track) else MUSIC_ALIAS.get(track, track)
+		if ResourceLoader.exists(MUSIC_DIR % file):
+			var ogg: AudioStreamOggVorbis = load(MUSIC_DIR % file)
 			ogg.loop = true
 			_streams["music_" + track] = ogg
 		else:

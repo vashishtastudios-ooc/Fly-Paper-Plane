@@ -19,6 +19,8 @@ var _gusts: GustDoodles
 var _stars: Label
 var _timer: Label
 var _target_pill: PaperTag
+## "Avalanche 20 m behind!" under the target tag.
+var _danger: Label
 var _target_label: Label
 var _heading: UIWidgets.HeadingArrow
 var _ring_icon: RingIcon
@@ -133,6 +135,14 @@ func _ready() -> void:
 	th.add_child(_target_label)
 	_root.add_child(_target_pill)
 
+	_danger = UIKit.label("", UIKit.display_font(), 34, Color("#ff5a4a"))
+	_danger.add_theme_color_override("font_outline_color", Color.WHITE)
+	_danger.add_theme_constant_override("outline_size", 10)
+	_danger.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_danger.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_danger.visible = false
+	_root.add_child(_danger)
+
 	_vario = PaperVario.new()
 	_root.add_child(_vario)
 
@@ -241,6 +251,12 @@ func update_flight(plane: PaperPlane, level: LevelRuntime, cam: Camera3D, time: 
 		_heading.set_angle(atan2(to.dot(right), to.dot(fwd)))
 		_layout_target_pill()
 		_update_edge_arrow(cam, tpos)
+	_danger.text = level.danger_text()
+	_danger.visible = _danger.text != ""
+	if _danger.visible:
+		_danger.size.x = Settings.viewport_size().x
+		_danger.position = Vector2(0, _target_pill.position.y + _target_pill.size.y + 8.0)
+		_danger.modulate.a = 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.012)
 	_update_floaters(cam, delta)
 	# Speed lines: gently from 43 km/h, strongest at the plane's top speed.
 	_fx.speed = clampf((plane.state.v - 12.0) / 8.0, 0.0, 1.0) if plane.mode == PaperPlane.Mode.FLYING else 0.0
