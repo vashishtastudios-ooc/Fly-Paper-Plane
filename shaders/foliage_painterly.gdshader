@@ -21,6 +21,10 @@ uniform float fill = 0.0;
 // Leaf cards: the brush texture is darker than a plain canopy, so lift it to the same brightness.
 uniform float leaf_boost = 1.18;
 
+// Leaf cards turn to face the camera (round their own middle: UV2 = size, spin), so a tree is a
+// soft ball of leaves from every side, with no cards seen edge-on.
+uniform bool face_camera = false;
+
 varying vec3 v_color;
 varying float v_up;
 
@@ -47,6 +51,17 @@ void vertex() {
 		cos(t * 3.9 + wpos.x * 2.3) * 0.4,
 		cos(t * 4.7 + wpos.z * 2.9)) * rustle * w * gust;
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * offs;
+	if (face_camera) {
+		vec3 to_cam = CAMERA_POSITION_WORLD - wpos;
+		vec3 z = normalize(to_cam);
+		vec3 rx = normalize(cross(vec3(0.0, 1.0, 0.001), z));
+		vec3 uy = cross(z, rx);
+		vec2 o = UV - vec2(0.5);
+		float sp = UV2.y + sin(t * 1.7 + phase * 9.0 + UV2.y * 5.0) * 0.06 * gust;
+		o = vec2(o.x * cos(sp) - o.y * sin(sp), o.x * sin(sp) + o.y * cos(sp));
+		float sz = UV2.x * length(MODEL_MATRIX[0].xyz);
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * ((rx * o.x - uy * o.y) * sz);
+	}
 	v_color = srgb_to_linear(COLOR.rgb);
 	v_up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
 }

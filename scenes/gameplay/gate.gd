@@ -17,9 +17,9 @@ var look := Look.FUTURE
 var _mesh: MeshInstance3D
 var _t := 0.0
 
-static var _next_mat: StandardMaterial3D
+static var _next_mat: ShaderMaterial
 static var _future_mat: StandardMaterial3D
-static var _gold_mat: StandardMaterial3D
+static var _gold_mat: ShaderMaterial
 static var _rope_mat: StandardMaterial3D
 static var _lantern_bright: StandardMaterial3D
 static var _lantern_dim: StandardMaterial3D
@@ -30,23 +30,18 @@ const LANTERN_COLORS := [Color("#ff8a3d"), Color("#ffcf5a"), Color("#ff5f5f"), C
 static func _mats() -> void:
 	if _next_mat:
 		return
-	_next_mat = StandardMaterial3D.new()
-	_next_mat.albedo_color = UIKit.PATH
-	_next_mat.emission_enabled = true
-	_next_mat.emission = UIKit.PATH
-	_next_mat.emission_energy_multiplier = 0.9
-	_next_mat.metallic = 0.2
-	_next_mat.roughness = 0.35
+	_next_mat = ShaderMaterial.new()
+	_next_mat.shader = load("res://shaders/ring.gdshader")
+	_next_mat.set_shader_parameter("main_color", UIKit.PATH)
 	_future_mat = StandardMaterial3D.new()
 	_future_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_future_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_future_mat.albedo_color = Color(UIKit.PATH, 0.4)
 	# Bonus rings are violet so they never look like the main route's pink rings.
 	_gold_mat = _next_mat.duplicate()
-	_gold_mat.albedo_color = UIKit.BONUS
-	_gold_mat.emission = Color("#b9a2ff")
-	_gold_mat.metallic = 0.5
-	_gold_mat.emission_energy_multiplier = 2.6
+	_gold_mat.set_shader_parameter("main_color", Color("#a184ff"))
+	_gold_mat.set_shader_parameter("ribbon_color", Color("#fff0b8"))
+	_gold_mat.set_shader_parameter("glow", 1.7)
 	_rope_mat = StandardMaterial3D.new()
 	_rope_mat.albedo_color = Color("#4a3426")
 	_rope_mat.roughness = 0.9
@@ -86,8 +81,8 @@ func _ready() -> void:
 	var t := TorusMesh.new()
 	t.inner_radius = ring_radius - tube
 	t.outer_radius = ring_radius + tube
-	t.rings = 40
-	t.ring_segments = 10
+	t.rings = 64
+	t.ring_segments = 14
 	_mesh.mesh = t
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)

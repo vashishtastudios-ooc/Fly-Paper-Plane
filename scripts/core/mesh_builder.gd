@@ -185,6 +185,81 @@ func sphere(mat: Material, center: Vector3, radius: Vector3, rings := 6, segment
 				tri_n(mat, p01, p10, p11, n01, n10, n11, col, uv01, uv10, uv11)
 
 
+## A closed ring of points for loft(): a rounded box ("squircle") of half sizes `rx` and `rz`
+## around `center`. power 2 = ellipse, higher = boxier. The ring lies in the XZ plane of `basis`.
+static func ring(center: Vector3, rx: float, rz: float, n := 14, power := 2.0, basis := Basis()) -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	for i in n:
+		var a := TAU * float(i) / n
+		var c := cos(a)
+		var s := sin(a)
+		pts.append(center + basis * Vector3(signf(s) * pow(absf(s), 2.0 / power) * rx, 0.0, signf(c) * pow(absf(c), 2.0 / power) * rz))
+	return pts
+
+
+## Smooth-shaded skin over a row of rings (all with the same number of points), closed at both
+## ends. `cols` can give each ring its own color (otherwise `col`).
+func loft(mat: Material, rings: Array, col := Color.WHITE, cols: Array = [], caps := true, xf := Transform3D()) -> void:
+	var rn := rings.size()
+	var n: int = rings[0].size()
+	var mids := []
+	for r in rings:
+		var m := Vector3.ZERO
+		for p in r:
+			m += p
+		mids.append(m / n)
+	# Face normals, turned to point away from the middle line, then averaged per point.
+	var fn := []
+	for k in rn - 1:
+		var row := PackedVector3Array()
+		for i in n:
+			var j := (i + 1) % n
+			var f: Vector3 = (rings[k + 1][i] - rings[k][j]).cross(rings[k + 1][j] - rings[k][i]).normalized()
+			var mid: Vector3 = (rings[k][i] + rings[k][j] + rings[k + 1][i] + rings[k + 1][j]) * 0.25
+			row.append(f if f.dot(mid - (mids[k] + mids[k + 1]) * 0.5) >= 0.0 else -f)
+		fn.append(row)
+	var vn := []
+	for k in rn:
+		var row := PackedVector3Array()
+		for i in n:
+			var h := posmod(i - 1, n)
+			var s := Vector3.ZERO
+			if k < rn - 1:
+				s += fn[k][i] + fn[k][h]
+			if k > 0:
+				s += fn[k - 1][i] + fn[k - 1][h]
+			row.append(xf.basis * (s.normalized() if s.length_squared() > 0.0001 else Vector3.UP))
+		vn.append(row)
+	for k in rn - 1:
+		var c: Color = cols[k] if k < cols.size() else col
+		for i in n:
+			var j := (i + 1) % n
+			var a: Vector3 = xf * rings[k][i]
+			var b: Vector3 = xf * rings[k][j]
+			var d: Vector3 = xf * rings[k + 1][i]
+			var e: Vector3 = xf * rings[k + 1][j]
+			if (b - a).cross(e - a).dot(vn[k][i] + vn[k + 1][j]) >= 0.0:
+				tri_n(mat, a, b, e, vn[k][i], vn[k][j], vn[k + 1][j], c)
+				tri_n(mat, a, e, d, vn[k][i], vn[k + 1][j], vn[k + 1][i], c)
+			else:
+				tri_n(mat, a, e, b, vn[k][i], vn[k + 1][j], vn[k][j], c)
+				tri_n(mat, a, d, e, vn[k][i], vn[k + 1][i], vn[k + 1][j], c)
+	if not caps:
+		return
+	for end in [0, rn - 1]:
+		var out: Vector3 = (mids[end] - mids[1 if end == 0 else rn - 2])
+		var nrm := (xf.basis * out).normalized()
+		var c: Color = cols[mini(end, cols.size() - 1)] if not cols.is_empty() else col
+		var m: Vector3 = xf * (mids[end] as Vector3)
+		for i in n:
+			var a: Vector3 = xf * rings[end][i]
+			var b: Vector3 = xf * rings[end][(i + 1) % n]
+			if (a - m).cross(b - m).dot(nrm) >= 0.0:
+				tri_n(mat, m, a, b, nrm, nrm, nrm, c)
+			else:
+				tri_n(mat, m, b, a, nrm, nrm, nrm, c)
+
+
 ## Gable roof made of two thick slabs. Ridge runs along local Z. `xf` origin is at eave height, center.
 func gable_roof(mat: Material, xf: Transform3D, width: float, length: float, rise: float,
 		overhang := 0.35, thickness := 0.16, col := Color.WHITE) -> void:
@@ -196,6 +271,16 @@ func gable_roof(mat: Material, xf: Transform3D, width: float, length: float, ris
 		var b := Basis(Vector3.FORWARD, side * angle)
 		var t := Transform3D(b, mid + b * Vector3(0, thickness * 0.5, 0))
 		box(mat, xf * t, Vector3(slope_len, thickness, length + overhang * 2.0), col)
+
+
+## A flat picture facing +Z (in `xf`), from (x0, y0) to (x1, y1), showing the texture from u0 to u1.
+func picture(mat: Material, xf: Transform3D, x0: float, y0: float, x1: float, y1: float, u0 := 0.0, u1 := 1.0) -> void:
+	var a := xf * Vector3(x0, y0, 0)
+	var b := xf * Vector3(x1, y0, 0)
+	var c := xf * Vector3(x1, y1, 0)
+	var d := xf * Vector3(x0, y1, 0)
+	tri(mat, a, b, c, Color.WHITE, Vector2(u0, 1), Vector2(u1, 1), Vector2(u1, 0))
+	tri(mat, a, c, d, Color.WHITE, Vector2(u0, 1), Vector2(u1, 0), Vector2(u0, 0))
 
 
 ## Triangular gable wall at the end of a ridge (local Z = z_pos), base width `width`, height `rise`.

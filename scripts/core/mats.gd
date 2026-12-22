@@ -29,7 +29,7 @@ static func get_mat(kind: String) -> Material:
 			_cache[kind] = m
 			return m
 	match kind:
-		"paint": m = _tex("siding", 1.0, 0.9)
+		"paint": m = _tex("siding", 0.5, 0.9)
 		"plaster": m = _tex("plaster", 0.5, 0.9)
 		"shingle": m = _tex("shingle", 0.8, 0.85)
 		"brick": m = _tex("brick", 0.6, 0.9)
@@ -93,6 +93,30 @@ static func get_mat(kind: String) -> Material:
 			wl.emission = Color(1.0, 0.72, 0.42)
 			wl.emission_energy_multiplier = 0.35
 			m = wl
+		"shopfront":
+			# Shop windows: shelves of goods under warm lamps.
+			var sf := StandardMaterial3D.new()
+			sf.albedo_texture = TexGen.get_tex("shopfront")
+			sf.roughness = 0.2
+			sf.metallic_specular = 0.6
+			sf.emission_enabled = true
+			sf.emission = Color(1.0, 0.86, 0.68)
+			sf.emission_texture = TexGen.get_tex("shopfront_glow")
+			sf.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			sf.emission_energy_multiplier = 0.4
+			m = sf
+		"window_pane":
+			# House windows: curtains, a warm room and the sky in the glass.
+			var wp := StandardMaterial3D.new()
+			wp.albedo_texture = TexGen.get_tex("window")
+			wp.roughness = 0.22
+			wp.metallic_specular = 0.6
+			wp.emission_enabled = true
+			wp.emission = Color(1.0, 0.86, 0.7)
+			wp.emission_texture = TexGen.get_tex("window_glow")
+			wp.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			wp.emission_energy_multiplier = 0.45
+			m = wp
 		"paper_plane":
 			m = paper_plane_material(TexGen.get_tex("paper"))
 		"water":
@@ -129,7 +153,7 @@ static func _painterly_foliage(kind: String) -> Material:
 			return _shader("res://shaders/foliage_painterly.gdshader", {"sway": 0.17, "rustle": 0.04, "tip_weighted": 1.0, "tip_height": 0.45})
 		"leaf_cards":
 			return _shader("res://shaders/foliage_painterly.gdshader", {"sway": 0.1, "rustle": 0.03,
-				"leaf_tex": TexGen.get_tex("leaf_clump"), "use_leaf_tex": true, "alpha_cut": 0.45, "fill": 0.18})
+				"leaf_tex": TexGen.get_tex("leaf_clump"), "use_leaf_tex": true, "alpha_cut": 0.45, "fill": 0.16, "face_camera": true, "leaf_boost": 1.22})
 	return null
 
 

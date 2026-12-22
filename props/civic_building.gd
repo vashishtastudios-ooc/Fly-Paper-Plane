@@ -55,7 +55,7 @@ func _library(b: MeshBuilder) -> void:
 	# Doors and tall windows.
 	b.box_mm(solid, Vector3(-1.0, 1.0, -0.02), Vector3(1.0, 4.2, 0.06), Color("#2d4f7c"))
 	for x in [-hw + 2.0, -hw + 4.5, hw - 4.5, hw - 2.0]:
-		b.box_mm(Mats.get_mat("window_lit"), Vector3(x - 0.7, 1.4, -0.02), Vector3(x + 0.7, h - 2.2, 0.04), Color("#3d5a78"))
+		b.picture(Mats.get_mat("window_pane"), Transform3D(Basis(), Vector3(0, 0, 0.04)), x - 0.7, 1.4, x + 0.7, h - 2.2)
 		b.box_mm(solid, Vector3(x - 0.85, h - 2.2, 0.0), Vector3(x + 0.85, h - 1.9, 0.12), Mats.TRIM)
 		b.box_mm(solid, Vector3(x - 0.85, 1.2, 0.0), Vector3(x + 0.85, 1.4, 0.14), Mats.TRIM)
 
@@ -76,7 +76,7 @@ func _market_hall(b: MeshBuilder) -> void:
 		b.box_mm(stone, Vector3(x - 1.35, 0, 0), Vector3(x - 1.1, 3.0, 0.14), Color("#e6dccb"))
 		b.box_mm(stone, Vector3(x + 1.1, 0, 0), Vector3(x + 1.35, 3.0, 0.14), Color("#e6dccb"))
 		# Upper windows.
-		b.box_mm(Mats.get_mat("window_lit"), Vector3(x - 0.6, 5.0, -0.02), Vector3(x + 0.6, 7.0, 0.04), Color("#3d5a78"))
+		b.picture(Mats.get_mat("window_pane"), Transform3D(Basis(), Vector3(0, 0, 0.04)), x - 0.6, 5.0, x + 0.6, 7.0)
 		b.box_mm(stone, Vector3(x - 0.75, 4.85, 0.0), Vector3(x + 0.75, 5.0, 0.14), Color("#e6dccb"))
 	b.box_mm(stone, Vector3(-hw - 0.1, 4.2, -0.05), Vector3(hw + 0.1, 4.45, 0.12), Color("#e6dccb"))
 	b.box_mm(stone, Vector3(-hw - 0.25, h - 0.35, -depth - 0.25), Vector3(hw + 0.25, h, 0.25), Color("#e6dccb"))
@@ -121,7 +121,7 @@ func _hotel(b: MeshBuilder) -> void:
 		var y := 4.2 + f * 3.2
 		for i in 4:
 			var x := lerpf(-hw + 2.3, hw - 2.3, i / 3.0)
-			b.box_mm(Mats.get_mat("window_lit"), Vector3(x - 0.55, y + 0.1, -0.02), Vector3(x + 0.55, y + 2.2, 0.04), Color("#3d5a78"))
+			b.picture(Mats.get_mat("window_pane"), Transform3D(Basis(), Vector3(0, 0, 0.04)), x - 0.55, y + 0.1, x + 0.55, y + 2.2)
 			b.box_mm(solid, Vector3(x - 0.7, y + 2.2, 0.0), Vector3(x + 0.7, y + 2.4, 0.12), Mats.TRIM)
 			b.box_mm(Mats.get_mat("stone"), Vector3(x - 0.9, y - 0.12, 0), Vector3(x + 0.9, y, 0.8), Color("#e6dccb"))
 			b.box_mm(Mats.get_mat("metal"), Vector3(x - 0.9, y + 0.85, 0.74), Vector3(x + 0.9, y + 0.9, 0.8), Color("#2f3d36"))

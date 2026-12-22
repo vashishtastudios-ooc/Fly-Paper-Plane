@@ -80,7 +80,9 @@ func _build(b: MeshBuilder) -> void:
 	b.box_mm(solid, Vector3(hw - 0.45, 0, 0), Vector3(hw, ground_height - 0.2, 0.18), fc)
 	b.box_mm(solid, Vector3(-hw + 0.2, ground_height - 1.05, 0), Vector3(hw - 0.2, ground_height - 0.2, 0.22), fc)
 	b.box_mm(solid, Vector3(-hw + 0.45, 0, 0), Vector3(hw - 0.45, 0.55, 0.12), fc)
-	b.box_mm(Mats.get_mat("window_lit"), Vector3(-hw + 0.45, 0.55, -0.02), Vector3(hw - 0.45, ground_height - 1.05, 0.04), Color("#4a6a86"))
+	# The window display: every shop starts at another part of the shelves.
+	var u0 := fposmod(position.z * 0.137 + position.x * 0.31, 1.0)
+	b.picture(Mats.get_mat("shopfront"), Transform3D(Basis(), Vector3(0, 0, 0.04)), -hw + 0.45, 0.55, hw - 0.45, ground_height - 1.05, u0, u0 + (width - 0.9) / ((ground_height - 1.6) * 1.6))
 	var door_x := hw - 1.6
 	b.box_mm(solid, Vector3(door_x - 0.6, 0, -0.01), Vector3(door_x + 0.6, 2.4, 0.09), fc.darkened(0.25))
 	b.box_mm(Mats.get_mat("window_lit"), Vector3(door_x - 0.45, 1.0, 0.0), Vector3(door_x + 0.45, 2.2, 0.1), Color("#4a6a86"))

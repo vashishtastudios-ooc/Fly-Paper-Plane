@@ -60,8 +60,12 @@ func _build(b: MeshBuilder) -> void:
 	# Gable ends and roof (ridge runs along local X, parallel to the street).
 	var r := Basis(Vector3.UP, PI * 0.5)
 	var roof_xf := Transform3D(r, Vector3(0, wall_height, zc))
-	b.gable_wall(paint, roof_xf, depth, roof_rise, hw, 1.0, wall_color)
-	b.gable_wall(paint, roof_xf, depth, roof_rise, -hw, -1.0, wall_color)
+	# Every other house has scalloped shingles in its gables, a shade deeper than the walls.
+	var gable := paint if seed_value % 2 == 0 else Mats.get_mat("shingle")
+	var gable_col := wall_color if seed_value % 2 == 0 else wall_color.darkened(0.08)
+	b.gable_wall(gable, roof_xf, depth, roof_rise, hw, 1.0, gable_col)
+	b.gable_wall(gable, roof_xf, depth, roof_rise, -hw, -1.0, gable_col)
+	_build_roof_trim(b, roof_xf)
 	b.gable_roof(Mats.get_mat("shingle"), roof_xf, depth, width, roof_rise, 0.45, 0.18, roof_color)
 	# Small round attic window in each gable.
 	for sx in [-1.0, 1.0]:
@@ -82,6 +86,18 @@ func _build(b: MeshBuilder) -> void:
 	b.box_mm(solid, Vector3(dx - 0.78, plinth + 2.55, 0.0), Vector3(dx + 0.78, plinth + 2.72, 0.16), trim)
 	b.box_mm(Mats.get_mat("window_lit"), Vector3(dx - 0.55, plinth + 2.27, -0.01), Vector3(dx + 0.55, plinth + 2.53, 0.03), Color("#3d5a78"))
 	b.box_mm(Mats.get_mat("metal"), Vector3(dx + 0.32, plinth + 1.0, 0.06), Vector3(dx + 0.38, plinth + 1.12, 0.12), Color("#e0b24a"))
+
+	# Raised door panels, a step mat and a little lantern beside the door.
+	var panel := door_color.lightened(0.1)
+	for px in [-0.27, 0.27]:
+		for py in [[0.2, 0.72], [0.9, 1.45]]:
+			b.box_mm(solid, Vector3(dx + px - 0.19, plinth + py[0], 0.05), Vector3(dx + px + 0.19, plinth + py[1], 0.088), panel)
+		b.box_mm(Mats.get_mat("window_lit"), Vector3(dx + px - 0.19, plinth + 1.62, 0.05), Vector3(dx + px + 0.19, plinth + 2.08, 0.08), Color("#6f8fa8"))
+	b.box_mm(Mats.get_mat("cloth"), Vector3(dx - 0.45, plinth, 0.25), Vector3(dx + 0.45, plinth + 0.02, 0.8), Color("#a5673f"))
+	var lx := dx + 0.98
+	b.box_mm(Mats.get_mat("metal"), Vector3(lx - 0.03, plinth + 1.98, 0.0), Vector3(lx + 0.03, plinth + 2.04, 0.16), Color("#2f3d36"))
+	b.cylinder(Mats.get_mat("window_lit"), Transform3D(Basis(), Vector3(lx, plinth + 1.72, 0.14)), 0.06, 0.08, 0.2, 6, Color("#fff1c9"), true)
+	b.cylinder(Mats.get_mat("metal"), Transform3D(Basis(), Vector3(lx, plinth + 1.92, 0.14)), 0.11, 0.02, 0.09, 6, Color("#2f3d36"), true)
 
 	if has_porch:
 		var pw := 2.3
@@ -124,6 +140,29 @@ func _build(b: MeshBuilder) -> void:
 			b.box_mm(solid, Vector3(seg.x, 0.7, fz - 0.03), Vector3(seg.y, 0.78, fz - 0.01), trim)
 			for px in [seg.x, seg.y]:
 				b.box_mm(solid, Vector3(px - 0.06, 0, fz - 0.06), Vector3(px + 0.06, 1.05, fz + 0.06), trim)
+
+
+## White boards along the gable edges, a ridge cap, gutters under the eaves and drainpipes.
+func _build_roof_trim(b: MeshBuilder, roof_xf: Transform3D) -> void:
+	var solid := Mats.get_mat("solid")
+	var trim := Mats.TRIM
+	var o := 0.45
+	var hw := width * 0.5
+	var half := depth * 0.5 + o
+	var angle := atan2(roof_rise, depth * 0.5)
+	for side in [-1.0, 1.0]:
+		var mid := Vector3(side * half * 0.5, roof_rise - half * 0.5 * tan(angle), 0.0)
+		var rb := Basis(Vector3.FORWARD, side * angle)
+		for ez in [-1.0, 1.0]:
+			b.box(solid, roof_xf * Transform3D(rb, mid + rb * Vector3(0, -0.09, 0) + Vector3(0, 0, ez * (hw + o - 0.05))), Vector3(half / cos(angle), 0.2, 0.07), trim)
+	b.box(Mats.get_mat("shingle"), roof_xf * Transform3D(Basis(Vector3.BACK, PI * 0.25), Vector3(0, roof_rise + 0.12, 0)), Vector3(0.22, 0.22, width + o * 2.0 + 0.04), roof_color.darkened(0.12))
+	var ey := wall_height - o * tan(angle)
+	var metal := Mats.get_mat("metal")
+	for face in [[o - 0.02, 1.0], [-depth - o + 0.02, -1.0]]:
+		var z: float = face[0]
+		b.box_mm(metal, Vector3(-hw - o, ey - 0.05, minf(z, z + face[1] * 0.11)), Vector3(hw + o, ey + 0.06, maxf(z, z + face[1] * 0.11)), Color("#e9e4da"))
+	b.cylinder(metal, Transform3D(Basis(), Vector3(hw - 0.22, 0.1, 0.12)), 0.045, 0.045, ey - 0.25, 6, Color("#e9e4da"))
+	b.cylinder(metal, Transform3D(Basis(Vector3.RIGHT, 0.95), Vector3(hw - 0.22, ey - 0.17, 0.1)), 0.045, 0.045, 0.4, 6, Color("#e9e4da"))
 
 
 ## Far-away house: walls, roof, chimney, door and flat dark windows, in two materials.

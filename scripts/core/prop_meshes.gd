@@ -17,86 +17,82 @@ static func get_mesh(kind: String) -> Mesh:
 	return mesh
 
 
-## Painterly foliage: a soft core plus many leaf-brush cards around it. The cards' normals point
-## out from the middle, so the whole clump shades like one fluffy volume in the wind.
-static func _leafy_clump(radius: float, flatten: float, cards: int, seed_value: int, center := Vector3.ZERO) -> ArrayMesh:
+## One leaf card: all four corners sit at `p`; the shader spreads them out to face the camera
+## (see foliage_painterly.gdshader). `n` = the way the card is lit.
+static func _leaf_card(st: SurfaceTool, p: Vector3, n: Vector3, size: float, spin: float, tint: Color) -> void:
+	for c in [Vector2(0, 1), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(0, 0), Vector2(1, 0)]:
+		st.set_normal(n)
+		st.set_color(tint)
+		st.set_uv(c)
+		st.set_uv2(Vector2(size, spin))
+		st.add_vertex(p)
+
+
+## Painterly foliage: dark cores plus many leaf cards over a few round lobes ([center, radius]).
+## Each card is lit partly by its lobe and partly by the whole clump, and the ones low down and
+## deep inside are darker, so the clump reads as a full, fluffy crown.
+static func _leafy_clump(lobes: Array, flatten: float, cards: int, card_size: float, seed_value: int, center := Vector3.ZERO) -> ArrayMesh:
 	var b := MeshBuilder.new()
-	b.sphere(Mats.get_mat("foliage"), center, Vector3(radius, radius * flatten, radius) * 0.8, 6, 10, Color(0.92, 0.92, 0.92))
+	var total := 0.0
+	for l in lobes:
+		b.sphere(Mats.get_mat("foliage"), center + l[0], Vector3(l[1], l[1] * flatten, l[1]) * 0.8, 6, 9, Color(0.5, 0.56, 0.5))
+		total += l[1] * l[1]
 	var mesh := b.build()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_material(Mats.get_mat("leaf_cards"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var lobes := [Vector3.ZERO, Vector3(0.45, 0.3, 0.25), Vector3(-0.42, 0.25, -0.3), Vector3(0.05, -0.2, -0.45)]
-	for i in cards:
-		var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.7, 1), rng.randf_range(-1, 1)).normalized()
-		var lobe: Vector3 = lobes[i % lobes.size()] * radius
-		var p := center + lobe * 0.6 + Vector3(d.x, d.y * flatten, d.z) * radius * rng.randf_range(0.7, 1.0)
-		var size := radius * rng.randf_range(0.5, 0.75)
-		# Face mostly outward, with a random spin and tilt.
-		var basis := Basis.looking_at(-d, Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT)
-		basis = basis.rotated(d, rng.randf() * TAU).rotated(Vector3(d.z, 0, -d.x).normalized() if absf(d.y) < 0.99 else Vector3.RIGHT, rng.randf_range(-0.6, 0.6))
-		var n := (p - center).normalized()
-		var tint := rng.randf_range(0.86, 1.06)
-		var corners := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
-		var verts := []
-		for c in corners:
-			verts.append(p + basis.x * c.x * size * 0.5 + basis.y * c.y * size * 0.5)
-		for tri in [[0, 1, 2], [0, 2, 3]]:
-			for k in tri:
-				var vp: Vector3 = verts[k]
-				st.set_normal((n * 0.8 + (vp - center).normalized() * 0.2).normalized())
-				st.set_color(Color(tint, tint, tint))
-				var cc: Vector2 = corners[k]
-				st.set_uv(Vector2(cc.x * 0.5 + 0.5, 0.5 - cc.y * 0.5))
-				st.add_vertex(vp)
+	var golden := PI * (3.0 - sqrt(5.0))
+	for l in lobes:
+		var n := int(round(cards * l[1] * l[1] / total))
+		for i in n:
+			var y := 1.0 - 1.75 * (i + 0.5) / n
+			var a := golden * i + rng.randf_range(-0.3, 0.3)
+			var r := sqrt(maxf(1.0 - y * y, 0.0))
+			var d := Vector3(cos(a) * r, y, sin(a) * r)
+			var p: Vector3 = center + l[0] + Vector3(d.x, d.y * flatten, d.z) * float(l[1]) * rng.randf_range(0.84, 1.0)
+			# Skip leaves buried inside another lobe.
+			var hidden := false
+			for o in lobes:
+				if o != l and (p - center - o[0]).length() < float(o[1]) * 0.72:
+					hidden = true
+			if hidden:
+				continue
+			var whole := (p - center).normalized()
+			var up := clampf(d.y * 0.5 + 0.5, 0.0, 1.0)
+			var tone := lerpf(0.7, 1.08, up) * rng.randf_range(0.93, 1.05)
+			var warm := rng.randf_range(-0.03, 0.05)
+			_leaf_card(st, p, (d * 0.6 + whole * 0.4).normalized(), card_size * rng.randf_range(0.82, 1.2), rng.randf() * TAU,
+				Color(tone * (1.0 + warm), tone, tone * (1.0 - warm)))
 	st.commit(mesh)
+	mesh.custom_aabb = mesh.get_aabb().grow(card_size * 0.6)
 	return mesh
 
 
-## Painterly hedge: a 1 m section (along X, 0.9 tall, 0.8 deep) of leaf-brush cards around a
-## rounded core, matching the leafy trees. Long hedges are laid as several sections (Batcher).
+## Painterly hedge: a 1 m section (along X, 0.9 tall, 0.8 deep) of leaf cards round a dark core,
+## matching the leafy trees. Long hedges are laid as several sections (Batcher).
 static func _leafy_hedge() -> ArrayMesh:
 	var b := MeshBuilder.new()
-	var core := Color(0.92, 0.92, 0.92)
-	b.box(Mats.get_mat("foliage"), Transform3D(Basis(), Vector3(0, 0.36, 0)), Vector3(1.0, 0.72, 0.62), core, 63 - 8 - 1 - 2)
-	b.cylinder(Mats.get_mat("foliage"), Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.5, 0.72, 0)), 0.31, 0.31, 1.0, 8, core, false, true)
+	b.box(Mats.get_mat("foliage"), Transform3D(Basis(), Vector3(0, 0.38, 0)), Vector3(1.0, 0.76, 0.6), Color(0.5, 0.56, 0.5), 63 - 8 - 1 - 2)
 	var mesh := b.build()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_material(Mats.get_mat("leaf_cards"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
-	var axis_c := Vector3(0, 0.45, 0)
-	for i in 34:
-		# A point on the hedge's rounded surface: front, back or top.
-		var a := rng.randf_range(-PI * 0.55, PI * 0.55)
-		var x := rng.randf_range(-0.5, 0.5)
-		var d := Vector3(0, cos(a), sin(a))
-		if absf(a) > 0.9:
-			d = Vector3(0, rng.randf_range(-0.6, 0.4), signf(a)).normalized()
-		var p := Vector3(x, 0.45 + d.y * 0.42, d.z * 0.4)
-		p.y = maxf(p.y, 0.12)
-		var size := rng.randf_range(0.42, 0.6)
-		var basis := Basis.looking_at(-d, Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT)
-		basis = basis.rotated(d, rng.randf() * TAU)
-		var n := d
-		var tint := rng.randf_range(0.86, 1.06)
-		var corners := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
-		var verts := []
-		for c in corners:
-			verts.append(p + basis.x * c.x * size * 0.5 + basis.y * c.y * size * 0.5)
-		for tri in [[0, 1, 2], [0, 2, 3]]:
-			for k in tri:
-				var vp: Vector3 = verts[k]
-				var radial := Vector3(0, vp.y - axis_c.y, vp.z).normalized()
-				st.set_normal((n * 0.7 + radial * 0.3).normalized())
-				st.set_color(Color(tint, tint, tint))
-				var cc: Vector2 = corners[k]
-				st.set_uv(Vector2(cc.x * 0.5 + 0.5, 0.5 - cc.y * 0.5))
-				st.add_vertex(vp)
+	for ix in 5:
+		var x := -0.4 + ix * 0.2
+		# Round the section: up the front, over the top and down the back.
+		for ia in 8:
+			var a := lerpf(-PI * 0.62, PI * 0.62, ia / 7.0)
+			var d := Vector3(0, cos(a), sin(a))
+			var p := Vector3(x + rng.randf_range(-0.08, 0.08), 0.42 + signf(d.y) * pow(absf(d.y), 0.6) * 0.38, signf(d.z) * pow(absf(d.z), 0.6) * 0.32)
+			p.y = maxf(p.y, 0.14)
+			var tone := lerpf(0.68, 1.06, clampf(p.y / 0.8, 0.0, 1.0)) * rng.randf_range(0.93, 1.05)
+			_leaf_card(st, p, d, rng.randf_range(0.3, 0.42), rng.randf() * TAU, Color(tone, tone, tone))
 	st.commit(mesh)
+	mesh.custom_aabb = mesh.get_aabb().grow(0.25)
 	return mesh
 
 
@@ -139,7 +135,7 @@ static func _build(kind: String) -> Mesh:
 			b.sphere(fm, Vector3(0.06, 0.08, 0.03), Vector3(0.05, 0.04, 0.05), 3, 5, white)
 			b.sphere(fm, Vector3(-0.05, 0.07, -0.04), Vector3(0.05, 0.04, 0.05), 3, 5, white)
 		"bush" when Mats.painterly:
-			return _leafy_clump(0.5, 0.42, 46, 11, Vector3(0, 0.42, 0))
+			return _leafy_clump([[Vector3(0, 0, 0), 0.4], [Vector3(0.24, -0.08, 0.1), 0.27], [Vector3(-0.22, -0.09, -0.12), 0.26]], 0.85, 46, 0.34, 11, Vector3(0, 0.4, 0))
 		"bush":
 			# Unit bush ~1 m wide, base at origin.
 			var bm := Mats.get_mat("foliage")
@@ -163,7 +159,8 @@ static func _build(kind: String) -> Mesh:
 		"bush_shadow":
 			b.sphere(Mats.get_mat("solid"), Vector3(0, 0.38, 0), Vector3(0.38, 0.32, 0.38), 4, 7, white)
 		"canopy" when Mats.painterly:
-			return _leafy_clump(1.0, 0.92, 120, 7)
+			return _leafy_clump([[Vector3(0, 0.02, 0), 0.74], [Vector3(0.42, 0.24, 0.22), 0.46], [Vector3(-0.4, 0.2, -0.26), 0.48],
+				[Vector3(0.06, 0.5, -0.12), 0.42], [Vector3(0.08, -0.2, -0.46), 0.42], [Vector3(-0.2, -0.16, 0.46), 0.42]], 0.92, 190, 0.5, 7)
 		"canopy" when Settings.is_mobile:
 			# Phones: the same lumpy canopy with fewer facets.
 			var cm2 := Mats.get_mat("foliage")
@@ -173,25 +170,46 @@ static func _build(kind: String) -> Mesh:
 		"canopy":
 			# Round stylized canopy, radius ~1, centered at origin. Scale per instance.
 			var cm := Mats.get_mat("foliage")
-			b.sphere(cm, Vector3(0, 0, 0), Vector3(1.0, 0.92, 1.0), 6, 10, white)
-			b.sphere(cm, Vector3(0.45, 0.35, 0.25), Vector3(0.6, 0.55, 0.6), 5, 8, white)
-			b.sphere(cm, Vector3(-0.42, 0.28, -0.3), Vector3(0.62, 0.55, 0.62), 5, 8, white)
-			b.sphere(cm, Vector3(0.05, -0.25, -0.5), Vector3(0.6, 0.5, 0.6), 5, 8, white)
+			b.sphere(cm, Vector3(0, 0, 0), Vector3(0.94, 0.86, 0.94), 10, 16, white)
+			b.sphere(cm, Vector3(0.45, 0.32, 0.25), Vector3(0.6, 0.55, 0.6), 9, 14, white)
+			b.sphere(cm, Vector3(-0.42, 0.26, -0.3), Vector3(0.62, 0.55, 0.62), 9, 14, white)
+			b.sphere(cm, Vector3(0.05, -0.25, -0.5), Vector3(0.6, 0.5, 0.6), 9, 14, white)
+			b.sphere(cm, Vector3(-0.3, -0.18, 0.46), Vector3(0.58, 0.5, 0.58), 9, 14, white)
+			b.sphere(cm, Vector3(0.05, 0.55, -0.08), Vector3(0.55, 0.45, 0.55), 9, 14, white)
 		"conifer":
 			var km := Mats.get_mat("foliage")
-			b.cylinder(km, Transform3D(Basis(), Vector3(0, -1.0, 0)), 1.0, 0.0, 1.4, 9, white, true, true)
-			b.cylinder(km, Transform3D(Basis(), Vector3(0, -0.2, 0)), 0.8, 0.0, 1.2, 9, white, true, true)
-			b.cylinder(km, Transform3D(Basis(), Vector3(0, 0.5, 0)), 0.55, 0.0, 1.0, 9, white, true, true)
+			# Five tiers of drooping boughs with ragged tips, darker underneath.
+			for tier in 5:
+				var f := tier / 4.0
+				var rad := lerpf(1.0, 0.36, f)
+				var y0 := lerpf(-1.0, 0.72, f)
+				var y1 := y0 + lerpf(0.95, 0.8, f)
+				var n := 18
+				var top := Vector3(0, y1, 0)
+				for k in n:
+					var a0 := TAU * k / n + tier * 0.4
+					var a1 := TAU * (k + 1) / n + tier * 0.4
+					var r0 := rad * (1.0 if k % 2 == 0 else 0.76)
+					var r1 := rad * (1.0 if (k + 1) % 2 == 0 else 0.76)
+					var p0 := Vector3(sin(a0) * r0, y0 + (0.0 if k % 2 == 0 else 0.13), cos(a0) * r0)
+					var p1 := Vector3(sin(a1) * r1, y0 + (0.0 if (k + 1) % 2 == 0 else 0.13), cos(a1) * r1)
+					var lift := Vector3(0, rad * 0.75, 0)
+					var tone := lerpf(0.86, 1.08, f) * (1.0 if k % 2 == 0 else 0.93)
+					b.tri_n(km, top, p0, p1, Vector3(0, 1, 0), (p0 - Vector3(0, y0, 0) + lift).normalized(), (p1 - Vector3(0, y0, 0) + lift).normalized(), Color(tone, tone, tone))
+					b.tri_n(km, Vector3(0, y0 + 0.3, 0), p1, p0, Vector3.DOWN, Vector3.DOWN, Vector3.DOWN, Color(0.5, 0.55, 0.52))
 		"trunk":
 			# Height 1 (scale Y per instance), base at origin.
 			b.cylinder(Mats.get_mat("wood"), Transform3D(), 0.17, 0.12, 1.0, 6, Color("#8a6a52"), false, true)
 		"window":
 			# 1.0 x 1.4 window centered at origin, facing +Z, 0.12 deep frame.
 			var fr := Mats.get_mat("solid")
-			var gl := Mats.get_mat("window_lit")
 			var trim := Mats.TRIM
-			b.box(gl, Transform3D(Basis(), Vector3(0, 0, -0.02)), Vector3(0.9, 1.3, 0.04), Color("#3d5a78"), 16)
+			var pane := Mats.get_mat("window_pane")
+			var pz := 0.004
+			b.tri(pane, Vector3(-0.46, -0.66, pz), Vector3(0.46, -0.66, pz), Vector3(0.46, 0.66, pz), Color.WHITE, Vector2(0, 1), Vector2(1, 1), Vector2(1, 0))
+			b.tri(pane, Vector3(-0.46, -0.66, pz), Vector3(0.46, 0.66, pz), Vector3(-0.46, 0.66, pz), Color.WHITE, Vector2(0, 1), Vector2(1, 0), Vector2(0, 0))
 			b.box(fr, Transform3D(Basis(), Vector3(0, 0.68, 0.03)), Vector3(1.08, 0.08, 0.12), trim)
+			b.box(fr, Transform3D(Basis(), Vector3(0, 0.75, 0.05)), Vector3(1.24, 0.07, 0.18), trim)
 			b.box(fr, Transform3D(Basis(), Vector3(0, -0.7, 0.05)), Vector3(1.2, 0.08, 0.18), trim)
 			b.box(fr, Transform3D(Basis(), Vector3(-0.5, 0, 0.03)), Vector3(0.08, 1.4, 0.12), trim)
 			b.box(fr, Transform3D(Basis(), Vector3(0.5, 0, 0.03)), Vector3(0.08, 1.4, 0.12), trim)
@@ -220,15 +238,22 @@ static func _build(kind: String) -> Mesh:
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			var rng := RandomNumberGenerator.new()
 			rng.seed = 77
-			for i in 7:
+			# Two bends per blade; the bottom is close to the lawn's own green, so tufts melt into it.
+			for i in 11:
 				var a := rng.randf() * TAU
-				var r := rng.randf_range(0.0, 0.08)
+				var r := rng.randf_range(0.0, 0.16)
 				var base := Vector3(cos(a) * r, 0, sin(a) * r)
-				var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.04, 0.14)
-				var h := rng.randf_range(0.28, 0.48)
-				var side := Vector3(-sin(a), 0, cos(a)) * 0.025
+				var out := Vector3(cos(a + rng.randf_range(-0.8, 0.8)), 0, sin(a + rng.randf_range(-0.8, 0.8)))
+				var h := rng.randf_range(0.16, 0.36)
+				var lean := out * h * rng.randf_range(0.2, 0.6)
+				var side := Vector3(-sin(a), 0, cos(a)) * 0.017
+				var mid := base + lean * 0.35 + Vector3(0, h * 0.62, 0)
 				var tip := base + lean + Vector3(0, h, 0)
-				for v in [[base - side, Color(0.62, 0.75, 0.45)], [tip, Color(1.1, 1.12, 0.85)], [base + side, Color(0.62, 0.75, 0.45)]]:
+				var c0 := Color(0.5, 0.62, 0.4)
+				var c1 := Color(0.8, 0.9, 0.62)
+				var c2 := Color(1.02, 1.06, 0.8)
+				for v in [[base - side, c0], [mid - side * 0.8, c1], [base + side, c0], [base + side, c0], [mid - side * 0.8, c1], [mid + side * 0.8, c1],
+						[mid - side * 0.8, c1], [tip, c2], [mid + side * 0.8, c1]]:
 					st.set_color(v[1])
 					st.set_normal(Vector3.UP)
 					st.add_vertex(v[0])

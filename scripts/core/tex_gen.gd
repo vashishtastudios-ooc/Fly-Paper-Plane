@@ -5,10 +5,31 @@ extends RefCounted
 static var _cache := {}
 
 
+## Textures drawn ahead of time (res://textures/<kind>.png).
+const FILES := ["cloud_1", "cloud_2", "cloud_3", "leaf_clump", "window", "window_glow", "shopfront", "shopfront_glow"]
+
+
+static func _from_file(path: String) -> Image:
+	var t := load(path) as Texture2D
+	if t == null:
+		return null
+	var img := t.get_image()
+	if img.is_compressed():
+		img.decompress()
+	return img
+
+
 static func get_tex(kind: String) -> Texture2D:
 	if _cache.has(kind):
 		return _cache[kind]
 	var img: Image
+	if FILES.has(kind):
+		img = _from_file("res://textures/%s.png" % kind)
+		if img:
+			img.generate_mipmaps()
+			var ft := ImageTexture.create_from_image(img)
+			_cache[kind] = ft
+			return ft
 	match kind:
 		"asphalt": img = _asphalt()
 		"cobble": img = _cobble()
@@ -27,7 +48,6 @@ static func get_tex(kind: String) -> Texture2D:
 		"soft_dot": img = _soft_dot()
 		"soft_ring": img = _soft_ring()
 		"leaf": img = _leaf()
-		"leaf_clump": img = _leaf_clump()
 		"blanket": img = _blanket()
 		"awning": img = _awning()
 		"star_glint": img = _star_glint()
@@ -234,18 +254,18 @@ static func _paint_siding() -> Image:
 			var cy := k * bh + rng.randf_range(3.0, bh - 3.0)
 			var half_len := rng.randf_range(18.0, 60.0)
 			var half_h := rng.randf_range(2.5, 5.5)
-			var t := 0.9 + rng.randf_range(-0.12, 0.1)
+			var t := 0.92 + rng.randf_range(-0.05, 0.05)
 			var warm := rng.randf_range(-1.0, 1.0)
-			var sr := t + warm * 0.06
+			var sr := t + warm * 0.025
 			var sg := t + warm * 0.015
-			var sb := t - warm * 0.06
+			var sb := t - warm * 0.025
 			var amt := rng.randf_range(0.45, 0.8)
 			for dy in range(-int(half_h) - 1, int(half_h) + 2):
 				var yy := posmod(int(cy) + dy, s)
 				# Flat body with a crisp edge, like paint laid by a flat brush.
 				var fy := smoothstep(0.0, 0.3, 1.0 - clampf(absf(dy) / (half_h + 0.5), 0.0, 1.0))
 				# Each bristle row carries a slightly different amount of paint.
-				var bristle := (_hash(n * 31 + k, dy + 40, 13) - 0.5) * 0.07
+				var bristle := (_hash(n * 31 + k, dy + 40, 13) - 0.5) * 0.03
 				# Ragged stroke ends, different on every row of bristles.
 				var row_len := half_len * (0.75 + 0.25 * _hash(int(cx), yy, 9))
 				for dx in range(-int(row_len), int(row_len) + 1):
@@ -271,9 +291,9 @@ static func _paint_siding() -> Image:
 				var fd := float(dy) - wob
 				var dark := smoothstep(-0.8, 0.0, fd) * (1.0 - smoothstep(th - 0.5, th + 2.5, fd))
 				# The painter didn't press evenly: some stretches of the line are strong, some faint.
-				var press := 0.45 + 0.55 * (sin(float(x) / s * TAU * 3.0 + k * 2.9) * 0.5 + 0.5)
+				var press := 0.78 + 0.22 * (sin(float(x) / s * TAU * 3.0 + k * 2.9) * 0.5 + 0.5)
 				dark *= press * (0.7 + 0.3 * (dry[i] / 255.0))
-				var m := 1.0 - 0.36 * dark
+				var m := 1.0 - 0.42 * dark
 				r[i] *= m * (1.0 - 0.05 * dark)
 				g[i] *= m * (1.0 - 0.02 * dark)
 				bl[i] *= m
@@ -289,8 +309,8 @@ static func _paint_siding() -> Image:
 	d.resize(s * s * 3)
 	for i in s * s:
 		var p := patches[i] / 255.0 - 0.5
-		var m := 1.0 + p * 0.3
-		_put(d, i * 3, r[i] * m * (1.0 + p * 0.09), g[i] * m * (1.0 + p * 0.02), bl[i] * m * (1.0 - p * 0.09))
+		var m := 1.0 + p * 0.14
+		_put(d, i * 3, r[i] * m * (1.0 + p * 0.05), g[i] * m * (1.0 + p * 0.01), bl[i] * m * (1.0 - p * 0.05))
 	return _img(s, d)
 
 
@@ -535,42 +555,6 @@ static func _leaf() -> Image:
 
 ## A clump of overlapping leaves, like one dab of a round brush: soft irregular edge, lighter
 ## toward the top. White-ish so the tree's color tints it.
-static func _leaf_clump() -> Image:
-	var s := 128
-	var img := Image.create(s, s, true, Image.FORMAT_RGBA8)
-	img.fill(Color(1, 1, 1, 0))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4242
-	for k in 34:
-		var a := rng.randf() * TAU
-		var r := sqrt(rng.randf()) * 0.33
-		var cx := 0.5 + cos(a) * r
-		var cy := 0.52 + sin(a) * r * 0.9
-		var ang := rng.randf() * PI
-		var ll := rng.randf_range(0.13, 0.2)
-		var lw := ll * rng.randf_range(0.4, 0.55)
-		var shade := rng.randf_range(0.72, 1.0) * (1.08 - cy * 0.3)
-		var ca := cos(ang)
-		var sa := sin(ang)
-		var x0 := int(maxf(0.0, (cx - ll) * s))
-		var x1 := int(minf(s - 1.0, (cx + ll) * s))
-		var y0 := int(maxf(0.0, (cy - ll) * s))
-		var y1 := int(minf(s - 1.0, (cy + ll) * s))
-		for y in range(y0, y1 + 1):
-			for x in range(x0, x1 + 1):
-				var u := (x + 0.5) / s - cx
-				var v := (y + 0.5) / s - cy
-				var lu := (u * ca + v * sa) / ll
-				var lv := (-u * sa + v * ca) / lw
-				# Leaf shape: pointed at both ends.
-				var e := lu * lu + lv * lv * (1.0 + 0.6 * absf(lu))
-				if e < 1.0:
-					var c := img.get_pixel(x, y)
-					var t := clampf(shade * (0.92 + 0.08 * (1.0 - e)), 0.0, 1.0)
-					img.set_pixel(x, y, Color(t, t, t, 1.0) if c.a < 0.5 or rng.randf() < 0.5 else c)
-	return img
-
-
 static func _blanket() -> Image:
 	# Red and cream gingham-like stripes.
 	var s := 128

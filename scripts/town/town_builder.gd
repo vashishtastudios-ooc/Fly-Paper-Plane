@@ -64,6 +64,7 @@ const SHOP_NAMES := [
 	"Willow Cycles", "Bluebird Bank", "Ollie's Ices", "Hatch & Co. Hats", "Rosemary Tea Room", "The Ink Pot",
 ]
 const AUTUMN := ["#e8873a", "#d9662f", "#f0a541", "#c9572e"]
+const FIRS := ["#3f7a4a", "#4c8a4e", "#3a6f52", "#5a9350"]
 const GREENS := ["#6f9e4c", "#5d8f43", "#7fae55", "#4f8443", "#8ab45e"]
 
 @export var build_on_ready := true
@@ -205,6 +206,7 @@ func build() -> void:
 	await _step_yield()
 	_grand_tour()
 	_juniper_row()
+	GardenBits.build(self)
 	var mews: Node3D = MEWS_SCENE.instantiate()
 	mews.batcher = batcher
 	mews.name = "ThimbleMews"
@@ -522,8 +524,36 @@ func _streets() -> void:
 	for i in 4:
 		var r := 6.0 + i * 0.01
 		b.cylinder(paving, Transform3D(Basis(), Vector3(-13, 0.03, -532)), r, r, 0.02, 24, Color("#e9dfcb"), true)
+	_street_details(b)
 	var mi := b.build_instance("Streets", false)
 	add_child(mi)
+
+
+## Zebra crossings, manhole covers, drains by the curb and a few mended patches on Linden Lane.
+func _street_details(b: MeshBuilder) -> void:
+	var solid := Mats.get_mat("solid")
+	var metal := Mats.get_mat("metal")
+	var white := Color("#f3ecd6")
+	for z in [8.0, -98.0, -190.0, -268.0]:
+		for i in 9:
+			var x := -4.4 + i * 1.1
+			b.box_mm(solid, Vector3(x - 0.3, 0.02, z - 1.5), Vector3(x + 0.3, 0.027, z + 1.5), white, 4)
+		for sx in [-1.0, 1.0]:
+			b.box_mm(solid, Vector3(minf(sx * 0.3, sx * 4.8), 0.02, z + sx * 2.3 - 0.12), Vector3(maxf(sx * 0.3, sx * 4.8), 0.026, z + sx * 2.3 + 0.12), white, 4)
+	for p in [Vector2(1.8, -14.0), Vector2(-2.2, -63.0), Vector2(1.6, -122.0), Vector2(-1.9, -165.0), Vector2(2.1, -229.0)]:
+		b.cylinder(metal, Transform3D(Basis(), Vector3(p.x, 0.018, p.y)), 0.42, 0.42, 0.008, 18, Color("#4b4a50"), true)
+		b.cylinder(metal, Transform3D(Basis(), Vector3(p.x, 0.02, p.y)), 0.34, 0.34, 0.01, 18, Color("#5f5e66"), true)
+		for i in 3:
+			b.box_mm(metal, Vector3(p.x - 0.22, 0.03, p.y - 0.17 + i * 0.15), Vector3(p.x + 0.22, 0.034, p.y - 0.13 + i * 0.15), Color("#43424a"), 4)
+	var k := 0
+	var dz := LANE_START - 9.0
+	while dz > LANE_END + 6.0:
+		var sx := 1.0 if k % 2 == 0 else -1.0
+		b.box_mm(metal, Vector3(minf(sx * 4.55, sx * 4.98), 0.018, dz - 0.35), Vector3(maxf(sx * 4.55, sx * 4.98), 0.026, dz + 0.35), Color("#3d3c42"), 4)
+		for i in 5:
+			b.box_mm(metal, Vector3(minf(sx * 4.6, sx * 4.93), 0.026, dz - 0.28 + i * 0.13), Vector3(maxf(sx * 4.6, sx * 4.93), 0.031, dz - 0.22 + i * 0.13), Color("#77767f"), 4)
+		dz -= 23.0
+		k += 1
 
 
 # --- Linden Lane houses ------------------------------------------------------------
@@ -654,6 +684,9 @@ func _add_tree(p: Vector3, scale: float, autumn := false, conifer := false, coll
 	var r := 2.2 * scale
 	var col := Mats.pick(rng, AUTUMN) if autumn else Mats.pick(rng, GREENS)
 	var spin := rng.randf() * TAU
+	if conifer:
+		# Firs stay green all year.
+		col = Color(FIRS[int(spin * 10.0) % FIRS.size()])
 	for pond in Terrain.PONDS:
 		if (pond[0] as Rect2).grow(1.5).has_point(Vector2(p.x, p.z)):
 			return
@@ -1703,10 +1736,7 @@ func _background() -> void:
 					b.gable_roof(shingle, xf * Transform3D(Basis(), Vector3(0, hgt, 0)), d, w, d * 0.36, 0.3, 0.15, rc)
 					b.gable_wall(paint, xf * Transform3D(Basis(), Vector3(0, hgt, 0)), d, d * 0.36, w * 0.5, 1.0, wc)
 					b.gable_wall(paint, xf * Transform3D(Basis(), Vector3(0, hgt, 0)), d, d * 0.36, -w * 0.5, -1.0, wc)
-					for wx in [-w * 0.25, w * 0.25]:
-						for wy in [1.8, hgt - 1.6]:
-							var face_x: float = d * 0.5 + 0.02
-							b.box(Mats.get_mat("window_lit"), xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-face_x if side > 0 else face_x, wy, wx)), Vector3(0.9, 1.2, 0.05), Color("#3d5a78"))
+					_far_house_details(b, xf, d, w, hgt, x)
 					var cs := CollisionShape3D.new()
 					var bs := BoxShape3D.new()
 					bs.size = Vector3(d, hgt, w)
@@ -1767,8 +1797,46 @@ func _background() -> void:
 		_try_tree(p, rng.randf_range(1.0, 1.5), rng.randf() < 0.3, rng.randf() < 0.3)
 
 
+## The hill houses close up enough to read as homes: windows, a door, white corners and a chimney
+## (the gable, local +Z, looks down at the street). Drawn only, no random draws.
+func _far_house_details(b: MeshBuilder, xf: Transform3D, d: float, w: float, hgt: float, x: float) -> void:
+	var solid := Mats.get_mat("solid")
+	var trim := Mats.TRIM
+	var pick := int(absf(x) * 7.0)
+	var front := w * 0.5
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			b.box(solid, xf * Transform3D(Basis(), Vector3(sx * d * 0.5, hgt * 0.5, sz * w * 0.5)), Vector3(0.22, hgt, 0.22), trim, 63 - 8 - 4)
+	var door := Color(Mats.DOOR_COLORS[pick % Mats.DOOR_COLORS.size()])
+	var dx := d * (0.24 if pick % 2 == 0 else -0.24)
+	b.box(solid, xf * Transform3D(Basis(), Vector3(dx, 1.35, front + 0.02)), Vector3(1.2, 2.5, 0.06), trim, 16)
+	b.box(solid, xf * Transform3D(Basis(), Vector3(dx, 1.25, front + 0.04)), Vector3(0.95, 2.2, 0.06), door, 16)
+	var shutter := Color(Mats.SHUTTER_COLORS[pick % Mats.SHUTTER_COLORS.size()])
+	var spots := [Vector2(-dx, 1.9), Vector2(-d * 0.24, hgt - 1.4), Vector2(d * 0.24, hgt - 1.4)]
+	for s in spots:
+		_far_window(b, xf * Transform3D(Basis(), Vector3(s.x, s.y, front)), shutter)
+	for sx in [-1.0, 1.0]:
+		for wz in [-w * 0.24, w * 0.24]:
+			_far_window(b, xf * Transform3D(Basis(Vector3.UP, sx * PI * 0.5), Vector3(sx * d * 0.5, hgt - 1.6, wz)), shutter)
+	b.box(solid, xf * Transform3D(Basis(), Vector3(0, hgt + d * 0.13, front + 0.02)), Vector3(0.7, 0.7, 0.05), trim, 16)
+	b.box(Mats.get_mat("window_lit"), xf * Transform3D(Basis(), Vector3(0, hgt + d * 0.13, front + 0.04)), Vector3(0.5, 0.5, 0.05), Color("#3d5a78"), 16)
+	var cx := -signf(dx) * d * 0.22
+	b.box(Mats.get_mat("brick"), xf * Transform3D(Basis(), Vector3(cx, hgt + d * 0.36, -w * 0.18)), Vector3(0.8, d * 0.36 + 1.0, 0.8), Color.WHITE, 63 - 8)
+	b.box(Mats.get_mat("stone"), xf * Transform3D(Basis(), Vector3(cx, hgt + d * 0.54 + 0.55, -w * 0.18)), Vector3(1.0, 0.16, 1.0), Color("#cfc6b6"), 63 - 8)
+
+
+func _far_window(b: MeshBuilder, xf: Transform3D, shutter: Color) -> void:
+	var solid := Mats.get_mat("solid")
+	var pane := Mats.get_mat("window_pane")
+	b.box(solid, xf * Transform3D(Basis(), Vector3(0, 0, 0.0)), Vector3(1.15, 1.5, 0.08), Mats.TRIM, 16)
+	var q := [xf * Vector3(-0.46, -0.64, 0.06), xf * Vector3(0.46, -0.64, 0.06), xf * Vector3(0.46, 0.64, 0.06), xf * Vector3(-0.46, 0.64, 0.06)]
+	b.tri(pane, q[0], q[1], q[2], Color.WHITE, Vector2(0, 1), Vector2(1, 1), Vector2(1, 0))
+	b.tri(pane, q[0], q[2], q[3], Color.WHITE, Vector2(0, 1), Vector2(1, 0), Vector2(0, 0))
+	for sx in [-0.76, 0.76]:
+		b.box(solid, xf * Transform3D(Basis(), Vector3(sx, 0, 0.0)), Vector3(0.36, 1.45, 0.1), shutter, 16)
+
+
 func _clouds_build() -> void:
-	var tex := TexGen.get_tex("cloud")
 	for i in 16:
 		var q := QuadMesh.new()
 		var w := rng.randf_range(60.0, 120.0)
@@ -1776,7 +1844,7 @@ func _clouds_build() -> void:
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_texture = tex
+		mat.albedo_texture = TexGen.get_tex("cloud_%d" % (i % 3 + 1))
 		mat.albedo_color = Color(1.0, 0.95, 0.9, rng.randf_range(0.55, 0.85))
 		mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 		mat.disable_fog = true
@@ -1866,6 +1934,9 @@ func set_time_of_day(mode: String) -> void:
 	var lit := Mats.get_mat("window_lit") as StandardMaterial3D
 	lit.emission = Color(1.0, 0.68, 0.36) if dusk else Color(1.0, 0.72, 0.42)
 	lit.emission_energy_multiplier = 2.4 if dusk else 0.35
+	var pane := Mats.get_mat("window_pane") as StandardMaterial3D
+	pane.emission_energy_multiplier = 3.2 if dusk else 0.45
+	(Mats.get_mat("shopfront") as StandardMaterial3D).emission_energy_multiplier = 2.6 if dusk else 0.4
 	var water := Mats.get_mat("water") as ShaderMaterial
 	water.set_shader_parameter("sky_color", Color(0.78, 0.5, 0.52) if dusk else Color(0.96, 0.82, 0.68))
 	water.set_shader_parameter("deep_color", Color(0.12, 0.22, 0.33) if dusk else Color(0.24, 0.47, 0.55))
@@ -1935,7 +2006,7 @@ func _grass() -> void:
 		if p.y < WATER_Y + 0.05 or Terrain.is_water(p.x, p.z) or _in_willow_house(p):
 			continue
 		var s := rng.randf_range(0.7, 1.35)
-		var tint := Color("#8fbf5a").lerp(Color("#c3d870"), rng.randf()).lerp(Color("#d9b25a"), rng.randf() * 0.12)
+		var tint := Color("#6fa83c").lerp(Color("#93bd4c"), rng.randf()).lerp(Color("#c9a850"), rng.randf() * 0.12)
 		if _in_juniper_house(p) or MEWS_RECT.has_point(Vector2(p.x, p.z)):
 			continue
 		batcher.add("grass", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s)), p), tint)

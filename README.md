@@ -2,7 +2,7 @@
 
 A calm 3D paper-plane gliding game for Godot 4.4 (GDScript). A kid throws a folded notebook-paper plane from a balcony and you glide it across a golden-hour town to land softly on a target.
 
-Everything is built at runtime from primitives, procedural meshes, generated textures and synthesized sound effects. The project imports no models or images. The only sound files are the five music tracks in `res://music/`.
+Everything is built at runtime from primitives, procedural meshes, generated textures and synthesized sound effects. The project imports no models. The only pictures are the small painted textures in `res://textures/` (clouds, leaves, curtained windows and shop displays, made by the scripts in `store/textures/`), and the only sound files are the five music tracks in `res://music/`.
 
 ## Open and run
 
