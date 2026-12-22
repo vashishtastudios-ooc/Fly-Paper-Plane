@@ -133,6 +133,8 @@ func switch_map(id: String) -> void:
 		nt = CityBuilder.new()
 	elif id == "snow":
 		nt = SnowBuilder.new()
+	elif id == "factory":
+		nt = FactoryBuilder.new()
 	else:
 		nt = load("res://scenes/town/town.tscn").instantiate()
 	nt.name = "Town"
@@ -405,6 +407,7 @@ func start_level(index: int) -> void:
 	plane.max_speed = data.top_speed
 	plane.air = data.air
 	plane.follow_slope = data.map == "snow"
+	plane.cruise = data.cruise
 	town.clear_trees_for_level(data)
 	Audio.play_music("night" if data.time_of_day == "dusk" else data.map)
 	hud.reset()
@@ -480,6 +483,7 @@ func start_free_flight(map_id: String) -> void:
 	plane.max_speed = data.top_speed
 	plane.air = data.air
 	plane.follow_slope = data.map == "snow"
+	plane.cruise = data.cruise
 	plane.reset()
 	plane.gust_refill_time = 2.0
 	menu_plane.visible = false
@@ -537,6 +541,11 @@ func _free_flight_data(lv: Array) -> LevelData:
 	_free_yaw = high.start_yaw()
 	var fwd := Vector3(-sin(_free_yaw), 0.0, -cos(_free_yaw))
 	_free_start = high.platform_position + fwd * 5.0 + Vector3(0, 7.0, 0)
+	if d.map == "factory":
+		# Indoors: under the roof, and slow enough to turn round in a hall.
+		_free_start = FactoryTerrain.at(6.0, 0.0, 5.0)
+		_free_yaw = 0.0
+		d.cruise = 11.0
 	return d
 
 
@@ -563,6 +572,12 @@ func _launch_free(pos: Vector3, yaw: float) -> void:
 func _respawn_free() -> void:
 	if _free_crash_kind == "out":
 		_launch_free(_free_start, _free_yaw)
+		return
+	if town is FactoryBuilder:
+		# Back in the middle of the hall, a little before the machine that got us.
+		var fs := -_free_crash.z
+		var back := absf(wrapf(plane.state.yaw, -PI, PI)) > PI * 0.5
+		_launch_free(FactoryTerrain.at(clampf(town.clear_spot(fs, back), 4.0, 1176.0), 2.4, 4.2), PI if back or fs > 1160.0 else 0.0)
 		return
 	var yaw := plane.state.yaw
 	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
@@ -612,6 +627,9 @@ func throw_plane() -> void:
 func _on_released(hand: Vector3) -> void:
 	var data := Game.level()
 	plane.launch(hand, data.start_yaw())
+	# The machines start their round with the throw, so every try meets them in the same place.
+	if town is FactoryBuilder:
+		town.start_shift(plane, data)
 	ghost.start_recording()
 	ghost.set_run(PackedFloat32Array())
 	if not Game.in_lessons():
@@ -1023,6 +1041,8 @@ func _update_menu_plane(delta: float) -> void:
 	var dir := (ahead - p).normalized()
 	var bank := clampf(-dir.cross(further - 2.0 * ahead + p).y * 6.0, -0.7, 0.7)
 	menu_plane.global_position = p
+	if town is FactoryBuilder:
+		town.show_at(Game.levels[clip[0]], p)
 	if dir.length() > 0.5:
 		menu_plane.basis = Basis.looking_at(dir, Vector3.UP) * Basis(Vector3(0, 0, 1), bank)
 	# Fade the paper-coloured veil in at the end of a clip and out at the start of the next.
@@ -1097,7 +1117,7 @@ func _flight_hints(delta: float) -> void:
 		_tip("sharp", "Hold Roll while steering for a sharper turn" if touch.visible else "Turning? Hold %s (right) or %s (left) too for a sharper turn" % [Settings.key_label("roll_right"), Settings.key_label("roll_left")])
 	if t > 0.8:
 		_tip("steer", "Drag left or right to steer, up to climb" if touch.visible else "%s / %s to steer, %s / %s to climb and dive" % [Settings.key_label("turn_left"), Settings.key_label("turn_right"), Settings.key_label("climb"), Settings.key_label("dive")])
-	if t > 4.5:
+	if t > 4.5 and plane.cruise <= 0.0:
 		_tip("climb", "Climbing costs speed. Ease off before you get slow")
 	if t > 6.0 and plane.state.vy < -1.2 and plane.gusts >= 1.0:
 		_tip("gust", "Tap Gust for a quick lift" if touch.visible else "Press %s for a quick lift" % Settings.key_label("gust"))

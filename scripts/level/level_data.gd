@@ -3,7 +3,7 @@ extends Resource
 ## Everything that defines one flight. Positions are in world meters (town runs along -Z).
 
 @export var level_name := "Flight"
-## The map this flight is flown on (see Game.MAPS): "linden", "harbour", "city" or "snow".
+## The map this flight is flown on (see Game.MAPS): "linden", "harbour", "city", "snow" or "factory".
 @export var map := "linden"
 @export var short_goal := ""
 @export_multiline var goal_text := ""
@@ -49,8 +49,16 @@ extends Resource
 @export var top_speed := 21.0
 ## How thick the air is (1 = town air). Thin mountain air holds the plane back less.
 @export var air := 1.0
+## Above 0: big fans keep the plane near this speed (m/s) and with no input it flies level, so
+## the pilot can think about dodging (the Toy Factory).
+@export var cruise := 0.0
+## With cruise: when (seconds after the throw) the plane should pass each 10 m of the way. The
+## machines keep to it, so the gap behind each ring is open when the plane gets there.
+@export var pace := PackedFloat32Array()
 ## Metres between the route's rings (further apart on fast flights).
 @export var gate_spacing := 14.0
+## When given, the rings stand at these points of the route instead of every gate_spacing.
+@export var gate_points := PackedVector3Array()
 
 @export_group("Air and pickups")
 ## Each entry: {"x", "z", "radius", "strength", "top", "style"} where style is "golden" or "smoke".

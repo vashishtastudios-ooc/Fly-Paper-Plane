@@ -202,6 +202,24 @@ The fast map: one mountain, 550 m high and about 1.9 km long, flown from the top
 - The map uses plain soft shadows and no screen-space reflections: between the ice walls those took the frame rate from about 180 to 65.
 - `store/level_tools/make_snow.gd` is the script that wrote `levels/snow_1.tres` to `snow_4.tres`.
 
+### The Toy Factory
+
+The hard map: eight machine halls in one straight run of 1.2 km, where nearly everything moves and has to be dodged. It opens at 50 ribbons.
+
+| Flight | From | To | Length |
+|---|---|---|---|
+| Clocking On | A stack of crates in the loading dock | The toy wagon | 380 m, about 28 s at 50 km/h |
+| Assembly Line | The top of the first chute | The wrapping box | 400 m, about 27 s at 54 km/h |
+| Night Shift (dusk) | The top of the second chute | The giant present | 370 m, about 23 s at 58 km/h |
+| Rush Order | The crates | The giant present | 1,160 m, about 70 s at 61 km/h |
+
+- `FactoryTerrain` is the floor plan (`ROOMS`), `FactoryBuilder` builds the halls and machines: shutters, stamping presses, clock wheels, paint fountains, robot arms, belts of toys, fans, lasers and gift wrappers.
+- **Machines** are functions of `FactoryBuilder.clock`, which starts again with each throw, so every try meets the same factory and it can be learned. `_machine(kind, s, parts, mesh, fn)` adds one: `fn(t)` gives its place at time `t`, `parts` its exact shapes.
+- **Rings never lie**: each marks a gap that is open when the plane gets there. `LevelData.pace` holds the planned times, and `_hurry()` runs the machines a little slower or faster to keep in step with a pilot who swerves wide.
+- `LevelData.cruise` holds the plane at a steady speed, and with hands off it flies level (down the chutes too), so all the attention goes to dodging.
+- A machine the plane has passed turns see-through, so it never blocks the camera.
+- After changing a machine, plan the flights again: `store/level_tools/factory_grid.gd` writes where everything is along a flight, `plan_factory.py` finds the smoothest way through with room to spare, and `make_factory.gd` writes `levels/factory_1.tres` to `factory_4.tres`.
+
 Each level is a `LevelData` resource in `levels/level_N.tres`. You can edit them in the inspector. Each one holds:
 
 - launch platform and aim point

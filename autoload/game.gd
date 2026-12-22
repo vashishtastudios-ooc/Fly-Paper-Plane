@@ -37,6 +37,10 @@ const LEVEL_PATHS := [
 	"res://levels/snow_2.tres",
 	"res://levels/snow_3.tres",
 	"res://levels/snow_4.tres",
+	"res://levels/factory_1.tres",
+	"res://levels/factory_2.tres",
+	"res://levels/factory_3.tres",
+	"res://levels/factory_4.tres",
 ]
 
 var state: int = State.LOADING
@@ -138,7 +142,8 @@ const MAPS := [
 	{"id": "harbour", "name": "Seaside Harbour", "blurb": "Boats, the pier and sea breezes", "levels": [8, 9, 11, 10, 12, 13, 14, 15], "ribbons": 15, "thumb": 9},
 	{"id": "city", "name": "City Rooftops", "blurb": "Water towers and narrow alleys", "levels": [16, 17, 18, 21], "ribbons": 30, "thumb": 17},
 	{"id": "snow", "name": "Snowpeak Mountain", "blurb": "Steep, fast and a very big avalanche", "levels": [22, 23, 24, 25], "ribbons": 40, "thumb": 26},
-	{"id": "farm", "name": "Maple Farm", "blurb": "Barns, fields and the windmill", "levels": [], "ribbons": 50, "soon": true},
+	{"id": "factory", "name": "The Toy Factory", "blurb": "Hard! Everything moves, so dodge", "levels": [26, 27, 28, 29], "ribbons": 50, "thumb": 27},
+	{"id": "farm", "name": "Maple Farm", "blurb": "Barns, fields and the windmill", "levels": [], "ribbons": 60, "soon": true},
 ]
 
 

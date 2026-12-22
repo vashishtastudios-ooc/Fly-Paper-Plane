@@ -43,6 +43,8 @@ enum Mode { IDLE, FLYING, SLIDING, SKIMMING, LANDED, CRASHED }
 var air := 1.0
 ## On the mountain: with no input the plane follows the slope down instead of levelling out.
 var follow_slope := false
+## Speed (m/s) the factory's fans hold the plane at (LevelData.cruise), or 0.
+var cruise := 0.0
 @export var base_sink := 0.25
 @export var slow_sink_speed := 6.0
 @export var slow_sink_gain := 0.45
@@ -412,6 +414,10 @@ static func _damp(a: float, b: float, rate: float, dt: float) -> float:
 ## The pitch the plane settles at with no input: a gentle glide, or on the mountain the slope of
 ## the run just ahead, so the pilot does not have to keep pushing the nose down.
 func neutral_pitch(s: FlightState) -> float:
+	if cruise > 0.0:
+		# Straight along the floor, chutes included.
+		var z := -s.pos.z + s.v * 0.35
+		return atan((FactoryTerrain.floor_y(z + 3.0) - FactoryTerrain.floor_y(z - 3.0)) / 6.0) + base_sink / maxf(s.v, 6.0)
 	if not follow_slope:
 		return trim_pitch
 	# Looks a little ahead, because the nose takes a moment to come round.
@@ -435,7 +441,10 @@ func step_state(s: FlightState, ix: float, iy: float, dt: float) -> float:
 		bank *= sharp_turn_gain
 	s.roll = _damp(s.roll, ix * bank, roll_rate, dt)
 	s.yaw -= s.roll * turn_rate * dt * clampf(s.v / 9.0, 0.6, 1.5)
-	s.v += (-gravity * sin(s.pitch) - drag * air * s.v * s.v) * dt
+	if cruise > 0.0:
+		s.v = _damp(s.v, cruise - 0.2 * gravity * sin(s.pitch), 1.4, dt)
+	else:
+		s.v += (-gravity * sin(s.pitch) - drag * air * s.v * s.v) * dt
 	if s.boost > 0.0:
 		var left := _damp(s.boost, 0.0, throw_fade, dt)
 		s.v -= s.boost - left
@@ -559,7 +568,7 @@ func _apply_transform() -> void:
 func _check_collisions(prev: Vector3, prev_vy: float) -> void:
 	var pos := state.pos
 	if Terrain.out_of_bounds(pos):
-		_crash("Whoosh! Off the mountain" if Terrain.map == "snow" else "Whoosh! Out of town", "out", pos)
+		_crash({"snow": "Whoosh! Off the mountain", "factory": "Whoosh! Out of the factory"}.get(Terrain.map, "Whoosh! Out of town"), "out", pos)
 		return
 	# Analytic landing window around the pad.
 	if level and level.is_landing(prev, pos):
@@ -596,7 +605,7 @@ func _check_collisions(prev: Vector3, prev_vy: float) -> void:
 			# Ran into one of the pets sitting by the landing spot: a gentle stop, no crash.
 			_crash("Bumped into a pet", "stopped", safe)
 			return
-		if _can_slide(info.get("normal", Vector3.ZERO)):
+		if _can_slide(info.get("normal", Vector3.ZERO)) and not (collider and collider.has_meta("machine")):
 			_start_slide(Vector3(safe.x, touch.y, safe.z))
 			return
 		_crash(_message_for(kind, safe), kind, safe, touch)
@@ -635,6 +644,15 @@ func _message_for(kind: String, at: Vector3) -> String:
 		"ice": return "Crack! Into the ice"
 		"snow": return "Flump! Into a snowdrift"
 		"cabin": return "Bonk! Into the cable car"
+		"shutter": return "Clang! Into the shutter"
+		"press": return "Squash! Stamped flat"
+		"gear": return "Crunch! Caught in the gears"
+		"paint": return "Splat! Freshly painted"
+		"robot": return "Swatted by a robot arm!"
+		"toy": return "Bonk! Into a giant toy"
+		"crate": return "Thud! Into a crate"
+		"laser": return "Zap! Laser alarm"
+		"ram": return "Squeezed! Gift-wrapped"
 		"furniture": return "Bonk! Into the furniture"
 		"banister": return "Clipped the banister!"
 		"ceiling": return "Bonk! Into the ceiling"

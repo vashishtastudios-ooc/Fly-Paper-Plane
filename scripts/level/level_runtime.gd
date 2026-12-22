@@ -122,8 +122,15 @@ func build(level_data: LevelData, town_builder: TownBuilder) -> void:
 	for bp in data.bonus_stars:
 		_add_star(bp, true)
 
-	var off_g := route_length * 0.05
-	while off_g <= route_length * 0.91 + 0.01:
+	var gate_offs := PackedFloat32Array()
+	for p in data.gate_points:
+		gate_offs.append(curve.get_closest_offset(p))
+	if gate_offs.is_empty():
+		var o := route_length * 0.05
+		while o <= route_length * 0.91 + 0.01:
+			gate_offs.append(o)
+			o += data.gate_spacing
+	for off_g in gate_offs:
 		var gp := curve.sample_baked(off_g, true)
 		# The golden bonus ring replaces route rings right next to it (e.g. under the arch).
 		if not (data.has_bonus_ring and gp.distance_to(data.bonus_ring_position) < 7.5):
@@ -134,7 +141,6 @@ func build(level_data: LevelData, town_builder: TownBuilder) -> void:
 			g.position = gp
 			_content.add_child(g)
 			gates.append(g)
-		off_g += data.gate_spacing
 
 	if data.has_bonus_ring:
 		bonus_gate = GATE_SCENE.instantiate()

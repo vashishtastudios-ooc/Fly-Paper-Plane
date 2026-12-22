@@ -225,7 +225,7 @@ func _avoid_walls(focus: Vector3, desired: Vector3) -> Vector3:
 	while not hit.is_empty() and tries < 4:
 		var col: Object = hit.get("collider")
 		var kind: String = col.get_meta("kind", "wall") if col else "wall"
-		if kind in ["tree", "post", "fence", "desk", "furniture", "lamp", "greenhouse", "banister", "pet"]:
+		if kind in ["tree", "post", "fence", "desk", "furniture", "lamp", "greenhouse", "banister", "pet"] or col.has_meta("machine"):
 			var ex := q.exclude
 			ex.append(hit.rid)
 			q.exclude = ex
@@ -259,7 +259,7 @@ func _ceiling_above(p: Vector3, reach: float) -> float:
 	if hit.is_empty():
 		return INF
 	var col: Object = hit.get("collider")
-	if col and col.get_meta("kind", "wall") == "tree":
+	if col and (col.get_meta("kind", "wall") == "tree" or col.has_meta("machine")):
 		return INF
 	return hit.position.y
 
@@ -269,6 +269,8 @@ func _clamp_to_world(p: Vector3, subject: Vector3) -> Vector3:
 	var under_arch := Terrain.map == "linden" and absf(subject.z - Terrain.RIVER_Z) < 8.5 and subject.y < 1.2 and absf(subject.x) < 14.0
 	if Terrain.map == "snow":
 		p = SnowTerrain.keep_inside(p)
+	elif Terrain.map == "factory":
+		p = FactoryTerrain.keep_inside(p)
 	var ground := Terrain.surface_height(p.x, p.z)
 	if under_arch:
 		p.y = maxf(p.y, Terrain.WATER_Y + 0.3)

@@ -3,7 +3,7 @@ extends RefCounted
 ## Analytic terrain: ground height, river and town bounds. Shared by the town builder,
 ## the flight model, the camera and props (kept separate to avoid preload cycles).
 ## `map` picks the world: "linden" (Linden Lane), "harbour" (Seaside Harbour, HarbourTerrain) or
-## "city" (City Rooftops, CityTerrain) or "snow" (Snowpeak Mountain, SnowTerrain).
+## "city" (City Rooftops, CityTerrain), "snow" (Snowpeak Mountain, SnowTerrain) or "factory" (The Toy Factory, FactoryTerrain).
 
 const RIVER_Z := -300.0
 const WATER_Y := -1.55
@@ -31,6 +31,8 @@ static func ground_height(x: float, z: float) -> float:
 		return CityTerrain.ground_height(x, z)
 	if map == "snow":
 		return SnowTerrain.ground_height(x, z)
+	if map == "factory":
+		return FactoryTerrain.ground_height(x, z)
 	if pond_at(x, z) >= 0:
 		return POND_BED
 	return land_height(x, z)
@@ -44,6 +46,8 @@ static func land_height(x: float, z: float) -> float:
 		return CityTerrain.ground_height(x, z)
 	if map == "snow":
 		return SnowTerrain.ground_height(x, z)
+	if map == "factory":
+		return FactoryTerrain.ground_height(x, z)
 	var h := 0.0
 	var ax := absf(x)
 	var hill := smoothstep(44.0, 78.0, ax)
@@ -72,7 +76,7 @@ static func water_height(x: float, z: float) -> float:
 	var i := pond_at(x, z)
 	if i >= 0:
 		return PONDS[i][1]
-	if map != "snow" and ground_height(x, z) < WATER_Y:
+	if map != "snow" and map != "factory" and ground_height(x, z) < WATER_Y:
 		return WATER_Y
 	return -INF
 
@@ -105,4 +109,6 @@ static func out_of_bounds(p: Vector3) -> bool:
 		return CityTerrain.out_of_bounds(p)
 	if map == "snow":
 		return SnowTerrain.out_of_bounds(p)
+	if map == "factory":
+		return FactoryTerrain.out_of_bounds(p)
 	return absf(p.x) > BOUNDS_X or p.z > BOUNDS_Z_MAX or p.z < BOUNDS_Z_MIN

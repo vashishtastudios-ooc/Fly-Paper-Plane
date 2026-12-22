@@ -7,9 +7,9 @@ const MUSIC_RATE := 16000
 const SFX_POOL := 10
 const MUSIC_DIR := "res://music/%s.ogg"
 ## Every music track, and the synthesized one that stands in while it has no file.
-const MUSIC := {"menu": "day", "linden": "day", "harbour": "day", "city": "city", "night": "night", "snow": "city"}
+const MUSIC := {"menu": "day", "linden": "day", "harbour": "day", "city": "city", "night": "night", "snow": "city", "factory": "city"}
 ## Tracks that share another track's file until they have their own.
-const MUSIC_ALIAS := {"snow": "city"}
+const MUSIC_ALIAS := {"snow": "city", "factory": "city"}
 
 var _streams := {}           # name -> AudioStreamWAV (or Array of variants)
 var _pool: Array[AudioStreamPlayer] = []

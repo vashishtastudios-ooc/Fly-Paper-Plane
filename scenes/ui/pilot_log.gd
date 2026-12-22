@@ -11,7 +11,9 @@ var _scroll: ScrollContainer
 const CRASH_NAMES := {"tree": "Trees", "water": "Water", "wall": "Walls", "car": "Cars", "bridge": "Bridges",
 	"glass": "Windows", "greenhouse": "Greenhouse", "fan": "Fans", "lamp": "Lamps", "furniture": "Furniture",
 	"banister": "Banisters", "ceiling": "Ceilings", "line": "Strings", "ground": "Ground", "stopped": "Short landings",
-	"ice": "Ice", "snow": "Snowdrifts", "cabin": "Cable cars", "avalanche": "Avalanches", "out": "Out of town"}
+	"ice": "Ice", "snow": "Snowdrifts", "cabin": "Cable cars", "avalanche": "Avalanches",
+	"shutter": "Shutters", "press": "Stamping presses", "gear": "Gears", "paint": "Wet paint", "robot": "Robot arms",
+	"toy": "Giant toys", "crate": "Crates", "laser": "Lasers", "ram": "Gift wrappers", "out": "Out of town"}
 
 var _sheet: NotebookSheet
 var _list: VBoxContainer

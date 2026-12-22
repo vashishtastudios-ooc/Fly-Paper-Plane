@@ -37,6 +37,15 @@ const BY_KIND := {
 	"snow": ["Snow angel! Sort of.", "Face first into the fluffy stuff."],
 	"cabin": ["Tickets, please!", "Next time, take the cable car."],
 	"avalanche": ["Swept away! Dig, dig, dig!", "The mountain sneezed.", "Snow way out!"],
+	"shutter": ["Sorry, we're closed!", "Mind the doors, please."],
+	"press": ["Now it's a greeting card.", "Flat was already your thing.", "Stamped: first class!"],
+	"gear": ["Time flies. You didn't.", "Tick, tock, bonk!", "That wheel had other plans."],
+	"paint": ["A lovely new colour!", "Modern art!", "It'll dry. Eventually."],
+	"robot": ["Beep boop, sorry!", "The robot thought you were a toy.", "It only wanted to hug you."],
+	"toy": ["The toys are winning!", "Squeak!", "Quality check: failed."],
+	"crate": ["Return to sender!", "This side up. Oops."],
+	"laser": ["Zap! Slightly toasted.", "Alarm! Paper in the building!"],
+	"ram": ["All wrapped up!", "Who ordered a very thin present?"],
 	"out": ["Off on an adventure without you.", "Bye bye, plane! See you next town."],
 	"stopped": ["So close! A little further next time.", "Nearly there! Keep the nose up."],
 	"ground": ["So close! A little further next time.", "The ground came up fast!"],
@@ -86,6 +95,16 @@ static func crash_tip(kind: String, near: bool) -> String:
 			return "Watch the washing lines: over one, under the next. The rings show the way."
 		"avalanche":
 			return "Dive to go faster: nose down keeps you ahead of the snow."
+		"shutter", "ram":
+			return "Aim for where the gap will be, not where it is now."
+		"press":
+			return "A press trembles just before it slams. Go for one that has just gone up!"
+		"gear":
+			return "Pick one gap in the wheel and turn along with it."
+		"paint", "toy", "crate", "robot":
+			return "Everything moves the same way on every try, so you can learn it. The rings show the gaps."
+		"laser":
+			return "Watch the beams swing once, then steer for the open side early."
 		"ice":
 			return "Look past the next ring and start your turn early."
 		"out":
@@ -103,6 +122,7 @@ const LOADING_TIPS := [
 	"Tip: your best run comes back as a ghost to race.",
 	"Tip: earn ribbons to unlock new planes, papers and trails in the Hangar.",
 	"Tip: every star collected is worth 100 points.",
+	"Tip: in the Toy Factory each ring marks a gap that will be open as you get there.",
 	"Tip: slow down and come in gently for a soft touchdown.",
 ]
 

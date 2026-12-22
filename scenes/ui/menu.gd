@@ -353,6 +353,11 @@ func _layout() -> void:
 			note_x = _page.doodle_rect.position.x + _page.doodle_rect.size.x * 0.72
 		_soon_note.position = Vector2(note_x, page.size.y - 70.0 * k)
 		_soon_note.size = Vector2(page.size.x - note_x - 40.0 * k, 40.0 * k)
+		_soon_note.text = "More maps are coming in free updates!"
+		if note_x > page.size.x * 0.6:
+			# Only the last corner is free: a short note under the sketch.
+			_soon_note.text = "More maps soon!"
+			_soon_note.position = Vector2(_page.doodle_rect.position.x + 24.0 * k, page.size.y - 62.0 * k)
 		# Buttons under the page: Hangar, Play, Back on Flights; Back on Maps.
 		var base_y := page.end.y - play_size.y * 0.25
 		_play.size = play_size

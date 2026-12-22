@@ -273,7 +273,7 @@ func apply_quality() -> void:
 		_env.glow_enabled = quality >= 1
 		# Screen-space reflections (river) only on desktop High; phones use the reflection probe.
 		# Not on the mountain: it has no open water, and the ice would pay for it on every pixel.
-		_env.ssr_enabled = quality >= 2 and not is_mobile and Terrain.map != "snow"
+		_env.ssr_enabled = quality >= 2 and not is_mobile and not Terrain.map in ["snow", "factory"]
 		_env.ssr_max_steps = 48
 		_env.ssr_fade_in = 0.12
 		_env.ssr_fade_out = 2.0
