@@ -41,6 +41,8 @@ enum Mode { IDLE, FLYING, SLIDING, SKIMMING, LANDED, CRASHED }
 @export var max_speed := 21.0
 ## Thickness of the air (LevelData.air): below 1 on the mountain.
 var air := 1.0
+## On the mountain: with no input the plane follows the slope down instead of levelling out.
+var follow_slope := false
 @export var base_sink := 0.25
 @export var slow_sink_speed := 6.0
 @export var slow_sink_gain := 0.45
@@ -407,10 +409,26 @@ static func _damp(a: float, b: float, rate: float, dt: float) -> float:
 	return lerpf(a, b, 1.0 - exp(-rate * dt))
 
 
+## The pitch the plane settles at with no input: a gentle glide, or on the mountain the slope of
+## the run just ahead, so the pilot does not have to keep pushing the nose down.
+func neutral_pitch(s: FlightState) -> float:
+	if not follow_slope:
+		return trim_pitch
+	# Looks a little ahead, because the nose takes a moment to come round.
+	var downhill := cos(s.yaw)
+	var at := -s.pos.z + s.v * 0.35 * downhill
+	var drop := (SnowTerrain.floor_y(at + 10.0) - SnowTerrain.floor_y(at - 6.0)) / 16.0 * downhill
+	# The small extra keeps it level with the snow in spite of its natural sink.
+	var along := atan(drop) + base_sink / maxf(s.v, 6.0)
+	# A soft cushion when it is close to the snow, so letting go never flies it into the slope.
+	along += clampf((4.5 - (s.pos.y - _surface_under(s.pos))) * 0.05, 0.0, 0.16)
+	return minf(trim_pitch, along)
+
+
 ## Advances a flight state by dt with the given inputs. Returns the lift (m/s) used.
 func step_state(s: FlightState, ix: float, iy: float, dt: float) -> float:
 	var stall := s.v < stall_speed
-	var target_pitch := stall_pitch if stall else clampf(trim_pitch + iy * pitch_input_gain, pitch_min, pitch_max)
+	var target_pitch := stall_pitch if stall else clampf(neutral_pitch(s) + iy * pitch_input_gain, pitch_min - (0.2 if follow_slope else 0.0), pitch_max)
 	s.pitch = _damp(s.pitch, target_pitch, pitch_rate_stall if stall else pitch_rate, dt)
 	var bank := roll_gain
 	if sharp_dir != 0.0 and signf(ix) == sharp_dir and absf(ix) > 0.2:

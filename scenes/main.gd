@@ -404,6 +404,7 @@ func start_level(index: int) -> void:
 	level.build(data, town)
 	plane.max_speed = data.top_speed
 	plane.air = data.air
+	plane.follow_slope = data.map == "snow"
 	town.clear_trees_for_level(data)
 	Audio.play_music("night" if data.time_of_day == "dusk" else data.map)
 	hud.reset()
@@ -478,6 +479,7 @@ func start_free_flight(map_id: String) -> void:
 	hud.free_mode = true
 	plane.max_speed = data.top_speed
 	plane.air = data.air
+	plane.follow_slope = data.map == "snow"
 	plane.reset()
 	plane.gust_refill_time = 2.0
 	menu_plane.visible = false

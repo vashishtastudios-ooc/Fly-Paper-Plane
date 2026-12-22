@@ -197,6 +197,7 @@ The fast map: one mountain, 550 m high and about 1.9 km long, flown from the top
 
 - `SnowTerrain` describes the mountain by `s` (metres down the run) and `u` (metres right of its middle). Its `LINE` is the racing line: the flags, the gaps in the forest and the flights all follow it.
 - `SnowBuilder` builds it top to bottom: slalom, ski jump, forest, timber tunnel, lodge, ice gorge and cave, frozen waterfall, lake, village and square, with a moving cable car.
+- **Hands off follows the slope** (`PaperPlane.follow_slope`, `neutral_pitch()`): in town a plane left alone settles into a nearly flat glide, which on a steep mountain means climbing away from the snow. Here it flies along the slope about 4 m up, and it may dive a little steeper.
 - **The avalanche** (`decor = "avalanche"`, `scenes/gameplay/avalanche.gd`) lets go partway down the slalom and chases the plane to the tunnel. It is always slower than a good dive and faster than a dawdle. Getting away is worth +500. On PC a small mirror shows it coming.
 - The map uses plain soft shadows and no screen-space reflections: between the ice walls those took the frame rate from about 180 to 65.
 - `store/level_tools/make_snow.gd` is the script that wrote `levels/snow_1.tres` to `snow_4.tres`.
