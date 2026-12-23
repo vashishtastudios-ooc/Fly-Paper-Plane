@@ -36,6 +36,10 @@ static func get_mat(kind: String) -> Material:
 		"stone": m = _tex("stone", 0.45, 0.9)
 		"wood": m = _tex("wood", 0.7, 0.8)
 		"asphalt": m = _tex("asphalt", 0.25, 0.92)
+		"road":
+			# The city's worn, sun-bleached streets: the same asphalt, much paler and larger.
+			m = _tex("asphalt", 0.16, 0.95)
+			(m as StandardMaterial3D).albedo_color = Color(1.55, 1.56, 1.6)
 		"cobble": m = _tex("cobble", 0.5, 0.85)
 		"paving": m = _tex("paving", 0.5, 0.9)
 		"grass": m = _tex("grass", 0.12, 1.0)

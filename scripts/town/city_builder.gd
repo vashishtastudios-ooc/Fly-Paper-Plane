@@ -5,7 +5,7 @@ extends TownBuilder
 ## Built procedurally like the other maps and sharing their sky, lighting and helpers. Buildings
 ## under any flight route are kept low enough not to block it (see _route_cap).
 
-const WALLS := ["#e9d9c0", "#f2e6cf", "#d9c3a5", "#cfe0e3", "#f3d7c4", "#e3e7d9", "#f6efe0", "#e8cfc0"]
+const WALLS := ["#f6cf94", "#ffe3a6", "#eeb086", "#a6d3dd", "#f9bb9c", "#c6dba2", "#ffeecb", "#f0a99a"]
 const BRICK_TINTS := ["#ffffff", "#f3dccf", "#e9c8b6", "#f7e7da"]
 const AWNINGS := ["#c8423b", "#2f6f8f", "#5f9a45", "#e0a43a", "#8a5aa8", "#e8546a"]
 
@@ -125,12 +125,16 @@ func _ground(_x: float, _z: float) -> float:
 
 func _c_ground() -> void:
 	var b := MeshBuilder.new()
-	var asphalt := Mats.get_mat("asphalt")
+	var asphalt := Mats.get_mat("road")
 	var paving := Mats.get_mat("paving")
-	b.quad(asphalt, Vector3(-420, 0, 320), Vector3(420, 0, 320), Vector3(420, 0, -480), Vector3(-420, 0, -480), Color("#8d8a86"), 0.25)
+	b.quad(asphalt, Vector3(-420, 0, 320), Vector3(420, 0, 320), Vector3(420, 0, -480), Vector3(-420, 0, -480), Color("#a9a29c"), 0.25)
 	for r in CityTerrain.blocks():
 		var g := r.grow(CityTerrain.SIDEWALK)
 		b.box_mm(paving, Vector3(g.position.x, 0, g.position.y), Vector3(g.end.x, 0.15, g.end.y), Color("#ddd5c6"), 63 - 8)
+		# A pale stone kerb round the block and a dark gutter along it.
+		for e in [[g.position.x, g.position.y, g.end.x, g.position.y + 0.28], [g.position.x, g.end.y - 0.28, g.end.x, g.end.y],
+				[g.position.x, g.position.y, g.position.x + 0.28, g.end.y], [g.end.x - 0.28, g.position.y, g.end.x, g.end.y]]:
+			b.box_mm(Mats.get_mat("stone"), Vector3(e[0], 0.1, e[1]), Vector3(e[2], 0.17, e[3]), Color("#f4ecdc"), 4)
 	# Dashed centre line and zebra crossings on Main Avenue.
 	var paint := Mats.get_mat("solid")
 	var z := 132.0
@@ -146,8 +150,58 @@ func _c_ground() -> void:
 		for i in 7:
 			var x := -6.0 + i * 2.0
 			b.box_mm(paint, Vector3(x - 0.45, 0.01, sz + 6.4), Vector3(x + 0.45, 0.02, sz + 9.0), Color("#f3ecd8"), 4)
+	_street_paint(b, paint)
 	var mi := b.build_instance("CityGround", false)
 	add_child(mi)
+
+
+## Paint and patches on the other streets: dashed middles, crossings at the busy corners, stop
+## lines, parking bays, manhole covers and mended squares.
+func _street_paint(b: MeshBuilder, paint: Material) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 77
+	var white := Color("#f3ecd8")
+	var metal := Mats.get_mat("metal")
+	for sx: float in CityTerrain.STREETS_X:
+		if sx == 0.0 or absf(sx) > 120.0:
+			continue
+		var z := 132.0
+		while z > -276.0:
+			if CityTerrain.STREETS_Z.all(func(sz: float) -> bool: return absf(z - sz) > 9.0):
+				b.box_mm(paint, Vector3(sx - 0.08, 0.01, z - 1.1), Vector3(sx + 0.08, 0.02, z + 1.1), white, 4)
+			z -= 4.8
+	for sz: float in CityTerrain.STREETS_Z:
+		var x := -138.0
+		while x < 138.0:
+			if CityTerrain.STREETS_X.all(func(sx: float) -> bool: return absf(x - sx) > 11.0):
+				b.box_mm(paint, Vector3(x - 1.1, 0.01, sz - 0.08), Vector3(x + 1.1, 0.02, sz + 0.08), white, 4)
+			x += 4.8
+	for sx: float in [-96.0, -48.0, 48.0, 96.0]:
+		for sz: float in CityTerrain.STREETS_Z:
+			for i in 6:
+				var px := sx - 3.25 + i * 1.3
+				b.box_mm(paint, Vector3(px - 0.33, 0.01, sz + 6.3), Vector3(px + 0.33, 0.02, sz + 8.5), white, 4)
+			b.box_mm(paint, Vector3(sx + 0.2, 0.01, sz + 9.1), Vector3(sx + 3.7, 0.02, sz + 9.45), white, 4)
+	# Parking bays down both sides of Main Avenue.
+	for side in [-1.0, 1.0]:
+		var bz := 128.0
+		while bz > -262.0:
+			if CityTerrain.STREETS_Z.all(func(sz: float) -> bool: return absf(bz - sz) > 10.0):
+				b.box_mm(paint, Vector3(minf(side * 5.2, side * 7.7), 0.01, bz - 0.05), Vector3(maxf(side * 5.2, side * 7.7), 0.02, bz + 0.05), white, 4)
+			bz -= 5.6
+	# Manhole covers and mended patches.
+	for i in 90:
+		var on_x := r.randf() < 0.6
+		var p := Vector3(CityTerrain.STREETS_X[r.randi_range(1, 5)] + r.randf_range(-3.5, 3.5), 0.0, r.randf_range(-250.0, 125.0))
+		if not on_x:
+			p = Vector3(r.randf_range(-130.0, 130.0), 0.0, CityTerrain.STREETS_Z[r.randi_range(1, 7)] + r.randf_range(-3.5, 3.5))
+		if i % 3 == 0:
+			b.cylinder(metal, Transform3D(Basis(), p + Vector3(0, 0.004, 0)), 0.42, 0.42, 0.012, 14, Color("#6b6f74"))
+			b.cylinder(metal, Transform3D(Basis(), p + Vector3(0, 0.016, 0)), 0.3, 0.3, 0.006, 14, Color("#8a8e92"))
+		else:
+			var w := r.randf_range(0.8, 2.4)
+			var d := r.randf_range(0.8, 2.6)
+			b.box_mm(Mats.get_mat("road"), p + Vector3(-w * 0.5, 0.0, -d * 0.5), p + Vector3(w * 0.5, 0.008, d * 0.5), Color("#8d8783") if r.randf() < 0.6 else Color("#c2bab2"), 4)
 
 
 # --- Blocks and their buildings ---------------------------------------------------------------
@@ -293,6 +347,9 @@ func _lot_for(wr: Rect2, block: Rect2) -> Dictionary:
 		if top + float(tall[f]) <= cap:
 			kept.append(f)
 	lot.roof = kept
+	# Somebody lives up there: decking, washing, pots, dishes, pigeons (their own dice, so the
+	# buildings themselves stay as they were).
+	lot.roof_life = cap - top > 3.2
 	# Fire escapes on some of the walls lining the long alley.
 	if is_equal_approx(wr.end.x, ALLEY.position.x) and rng.randf() < 0.6:
 		lot.fire_face = 3
@@ -718,7 +775,43 @@ func _c_skyline() -> void:
 	add_child(b.build_instance("Skyline", false))
 
 
+## Walkers on the pavements and traffic in the streets.
+func _c_people() -> void:
+	var shirts := ["#c8423b", "#2f6f8f", "#e0a43a", "#5f9a45", "#8a5aa8", "#e8546a", "#f2e6cf", "#3b7dd8"]
+	var walks := [
+		[Vector3(9.0, 0.15, 60), Vector3(9.0, 0.15, 34)], [Vector3(-9.0, 0.15, 14), Vector3(-9.0, 0.15, -14)],
+		[Vector3(9.0, 0.15, -34), Vector3(9.0, 0.15, -64)], [Vector3(-9.0, 0.15, -34), Vector3(-9.0, 0.15, -62)],
+		[Vector3(9.0, 0.15, -84), Vector3(9.0, 0.15, -112)], [Vector3(-9.0, 0.15, -86), Vector3(-9.0, 0.15, -110)],
+		[Vector3(9.0, 0.15, -132), Vector3(9.0, 0.15, -160)], [Vector3(-9.0, 0.15, 64), Vector3(-9.0, 0.15, 36)],
+		[Vector3(12, 0.23, -48), Vector3(38, 0.23, -48)], [Vector3(25, 0.23, -34), Vector3(25, 0.23, -44)],
+		[Vector3(-41.2, 0.15, 60), Vector3(-41.2, 0.15, 34)], [Vector3(-41.2, 0.15, 12), Vector3(-41.2, 0.15, -14)],
+		[Vector3(-54.8, 0.15, -36), Vector3(-54.8, 0.15, -60)], [Vector3(-41.2, 0.15, -84), Vector3(-41.2, 0.15, -112)],
+		[Vector3(54.8, 0.15, 12), Vector3(54.8, 0.15, -14)], [Vector3(41.2, 0.15, -36), Vector3(41.2, 0.15, -62)],
+		[Vector3(89.2, 0.15, 58), Vector3(89.2, 0.15, 36)], [Vector3(102.8, 0.15, 14), Vector3(102.8, 0.15, -16)],
+		[Vector3(-89.2, 0.15, 14), Vector3(-89.2, 0.15, -14)], [Vector3(-102.8, 0.15, -34), Vector3(-102.8, 0.15, -60)],
+	]
+	for i in walks.size():
+		var p: Node3D = PEDESTRIAN_SCENE.instantiate()
+		p.set("point_a", walks[i][0])
+		p.set("point_b", walks[i][1])
+		p.set("shirt_color", Color(shirts[i % shirts.size()]))
+		p.set("phase", fposmod(i * 0.377, 1.0))
+		add_child(p)
+		for n in p.find_children("*", "GeometryInstance3D", true, false):
+			(n as GeometryInstance3D).visibility_range_end = 90.0
+	var traffic := Node3D.new()
+	traffic.name = "Traffic"
+	traffic.set_script(preload("res://scenes/ambient/traffic.gd"))
+	traffic.lanes = [
+		{"x": 2.6, "dir": -1.0, "speed": 7.5, "count": 9, "bus": true}, {"x": -2.6, "dir": 1.0, "speed": 7.0, "count": 9, "bus": true},
+		{"x": 49.3, "dir": -1.0, "speed": 5.5, "count": 5}, {"x": 46.7, "dir": 1.0, "speed": 6.0, "count": 5},
+		{"x": 96.6, "dir": -1.0, "speed": 5.6, "count": 5},
+		{"x": -94.4, "dir": -1.0, "speed": 5.0, "count": 4}, {"x": -97.6, "dir": 1.0, "speed": 5.6, "count": 4}]
+	add_child(traffic)
+
+
 func _c_life() -> void:
+	_c_people()
 	for p in [Vector3(-20, 34, -20), Vector3(30, 30, -110), Vector3(-50, 28, -180), Vector3(40, 32, 40)]:
 		var birds := BIRDS_SCENE.instantiate()
 		birds.position = p

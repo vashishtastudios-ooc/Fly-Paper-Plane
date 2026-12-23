@@ -19,6 +19,7 @@ const GROUND_FLOOR := 3.6
 const STOREY := 3.0
 const PARAPET := 0.7
 const WIN_SPACING := 3.1
+const SILL_FACES := 4 + 16
 
 var lots: Array = []
 
@@ -104,8 +105,13 @@ func _lot(b: MeshBuilder, lot: Dictionary) -> void:
 		var aw: Color = lot.get("awning", Color("#c8423b"))
 		for face in lot.get("street_faces", [0]):
 			_shopfront(b, r, int(face), aw)
+	else:
+		for face in lot.get("street_faces", []):
+			_front_door(b, r, int(face), wall, int(lot.get("seed", 1)))
 	for f in lot.get("roof", []):
 		_roof_feature(b, r, top, str(f), rng)
+	if lot.get("roof_life", false):
+		_roof_life(b, r, top, lot.get("roof", []), int(lot.get("seed", 1)))
 	if int(lot.get("fire_face", -1)) >= 0:
 		_fire_escape(b, r, int(lot.fire_face), int(lot.storeys))
 	if rich:
@@ -415,6 +421,13 @@ func _pane(b: MeshBuilder, glass: Material, frame: Material, c: Vector3, out: Ve
 	var hw := 0.6
 	var hh := 0.8
 	var f := 0.12
+	if Settings.quality >= 1:
+		# Curtains, glazing bars and a warm room (see "window_pane"), and a stone sill under it.
+		var xf := Transform3D(Basis(Vector3.UP, atan2(out.x, out.z)), c)
+		var flip := col.b > 0.8
+		b.picture(Mats.get_mat("window_pane"), xf, -hw - f, -hh - f, hw + f, hh + f, 1.0 if flip else 0.0, 0.0 if flip else 1.0)
+		b.box(Mats.get_mat("stone"), xf * Transform3D(Basis(), Vector3(0, -hh - f - 0.05, 0.07)), Vector3(hw * 2.0 + 0.5, 0.1, 0.18), Color("#e9dfcc"), SILL_FACES)
+		return
 	b.quad(frame, c - side * (hw + f) - Vector3(0, hh + f, 0), c + side * (hw + f) - Vector3(0, hh + f, 0), c + side * (hw + f) + Vector3(0, hh + f, 0), c - side * (hw + f) + Vector3(0, hh + f, 0), Color("#f1ebe0"))
 	var g := c + out * 0.015
 	b.quad(glass, g - side * hw - Vector3(0, hh, 0), g + side * hw - Vector3(0, hh, 0), g + side * hw + Vector3(0, hh, 0), g - side * hw + Vector3(0, hh, 0), col)
@@ -449,7 +462,12 @@ func _shopfront(b: MeshBuilder, r: Rect2, face: int, aw: Color) -> void:
 			bb = Vector3(x1 + 0.04, 0, z1 - 0.8)
 	b.quad(glass, bb + Vector3(0, 0.5, 0), a + Vector3(0, 0.5, 0), a + Vector3(0, 2.7, 0), bb + Vector3(0, 2.7, 0), Color("#f3d9a2"))
 	# Panels, posts and a door in the middle, painted to go with the awning.
+	# The window display (see Shop), a different part of the shelves in every shop.
 	var solid := Mats.get_mat("solid")
+	var wide := a.distance_to(bb)
+	var u0 := fposmod((position.x + a.x) * 0.31 + (position.z + a.z) * 0.137, 1.0)
+	var face_xf := Transform3D(Basis(Vector3.UP, atan2(out.x, out.z)), (a + bb) * 0.5 + out * 0.02)
+	b.picture(Mats.get_mat("shopfront"), face_xf, -wide * 0.5, 0.55, wide * 0.5, 2.66, u0, u0 + wide / (2.1 * 1.6))
 	var paint := aw.darkened(0.3)
 	var posts := 6
 	for i in posts + 1:
@@ -483,6 +501,172 @@ func _shopfront(b: MeshBuilder, r: Rect2, face: int, aw: Color) -> void:
 func _span(b: MeshBuilder, mat: Material, p: Vector3, q: Vector3, out: Vector3, d: float, y0: float, y1: float, col: Color) -> void:
 	var r := AABB(p, Vector3.ZERO).expand(q).expand(p + out * d)
 	b.box_mm(mat, Vector3(r.position.x, y0, r.position.z), Vector3(r.end.x, y1, r.end.z), col)
+
+
+## A building without a shop: a painted front door with a lamp and steps, and tall windows.
+func _front_door(b: MeshBuilder, r: Rect2, face: int, wall: Color, seed_v: int) -> void:
+	var out: Vector3 = [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT][face]
+	var c := Vector3(r.get_center().x, 0, r.get_center().y) + out * ((r.size.y if face < 2 else r.size.x) * 0.5)
+	var xf := Transform3D(Basis(Vector3.UP, atan2(out.x, out.z)), c)
+	var solid := Mats.get_mat("solid")
+	var trim := Color("#efe6d4")
+	var col := Color(["#2f6f8f", "#c8423b", "#3f7d4f", "#8a5aa8", "#3d4a5c", "#e0a43a"][(seed_v + face) % 6])
+	b.box(solid, xf * Transform3D(Basis(), Vector3(0, 1.45, 0.05)), Vector3(1.7, 2.75, 0.12), trim)
+	b.box(solid, xf * Transform3D(Basis(), Vector3(0, 1.28, 0.1)), Vector3(1.2, 2.3, 0.1), col)
+	for sx in [-0.3, 0.3]:
+		for y in [0.75, 1.75]:
+			b.box(solid, xf * Transform3D(Basis(), Vector3(sx, y, 0.155)), Vector3(0.4, 0.72, 0.02), col.lightened(0.14))
+	b.sphere(Mats.get_mat("metal"), xf * Vector3(0.46, 1.25, 0.18), Vector3.ONE * 0.05, 4, 8, Color("#e8c25a"))
+	b.box(Mats.get_mat("stone"), xf * Transform3D(Basis(), Vector3(0, 0.19, 0.45)), Vector3(2.0, 0.12, 0.9), Color("#d9cfbf"))
+	b.box(solid, xf * Transform3D(Basis(), Vector3(0, 2.92, 0.35)), Vector3(2.1, 0.12, 0.7), wall.darkened(0.25))
+	b.sphere(Mats.get_mat("glow"), xf * Vector3(0, 2.76, 0.3), Vector3(0.1, 0.09, 0.1), 4, 8, Color("#ffdf9a"))
+	var half := (r.size.x if face < 2 else r.size.y) * 0.5
+	var x := 2.7
+	while x < half - 1.0:
+		for s in [-1.0, 1.0]:
+			_pane(b, Mats.get_mat("window_lit"), solid, xf * Vector3(s * x, 1.75, 0.03), out, Color("#a3c2d9"))
+		x += 2.6
+	# A clipped bush in a pot either side of the door.
+	for s in [-1.3, 1.3]:
+		b.cylinder(solid, xf * Transform3D(Basis(), Vector3(s, 0.15, 0.45)), 0.2, 0.27, 0.42, 10, Color("#c8703f"))
+		b.sphere(Mats.get_mat("foliage"), xf * Vector3(s, 0.86, 0.45), Vector3(0.32, 0.38, 0.32), 4, 9, Color(TownBuilder.GREENS[(seed_v + int(s)) % 5]))
+
+
+## What people keep on a flat roof: a corner of decking with chairs and a parasol, washing on a
+## line, tomato boxes, a pigeon loft or a satellite dish. All under 2.4 m, so it never sticks up
+## into a flight.
+func _roof_life(b: MeshBuilder, r: Rect2, top: float, has: Array, seed_v: int) -> void:
+	var g := RandomNumberGenerator.new()
+	g.seed = seed_v * 31 + 5
+	var c := Vector3(r.get_center().x, top + 0.03, r.get_center().y)
+	var hx := r.size.x * 0.5 - 0.9
+	var hz := r.size.y * 0.5 - 0.9
+	var wood := Mats.get_mat("wood")
+	var solid := Mats.get_mat("solid")
+	var metal := Mats.get_mat("metal")
+	var cloth := Mats.get_mat("cloth")
+	# Free corners: the tank sits at (-x, +z), the hut at (+x, +z), air conditioning along -z.
+	var spots := []
+	if not has.has("tank"):
+		spots.append(Vector3(-hx * 0.5, 0, hz * 0.5))
+	if not has.has("hut"):
+		spots.append(Vector3(hx * 0.5, 0, hz * 0.5))
+	if not has.has("ac") and not has.has("skylight") and not has.has("chimneys"):
+		spots.append(Vector3(-hx * 0.45, 0, -hz * 0.5))
+		spots.append(Vector3(hx * 0.45, 0, -hz * 0.5))
+	if has.has("garden") or has.has("billboard"):
+		return
+	var kinds := ["deck", "washing", "boxes", "loft", "dish"]
+	for i in spots.size():
+		if g.randf() < 0.08:
+			continue
+		var p: Vector3 = c + spots[i]
+		match kinds[(g.randi() + i) % kinds.size()]:
+			"deck":
+				b.box_mm(wood, p + Vector3(-1.9, 0, -1.6), p + Vector3(1.9, 0.08, 1.6), Color("#c9a27e"))
+				var pc := Color(["#c8423b", "#2f6f8f", "#e0a43a", "#5f9a45"][g.randi() % 4])
+				b.cylinder(metal, Transform3D(Basis(), p + Vector3(0, 0.08, 0)), 0.04, 0.04, 2.1, 6, Color("#e9e2d2"))
+				add_cylinder("furniture", p, 0.6, 1.7)
+				add_cylinder("furniture", p + Vector3(0, 1.8, 0), 1.2, 0.45)
+				for k in 8:
+					var a0 := TAU * k / 8.0
+					var a1 := TAU * (k + 1) / 8.0
+					var tip := p + Vector3(0, 2.3, 0)
+					var q0 := p + Vector3(cos(a0) * 1.35, 1.8, sin(a0) * 1.35)
+					var q1 := p + Vector3(cos(a1) * 1.35, 1.8, sin(a1) * 1.35)
+					var pcol := pc if k % 2 == 0 else Color("#fbf6ea")
+					b.tri(cloth, tip, q1, q0, pcol)
+					b.tri(cloth, tip, q0, q1, pcol)
+				b.cylinder(wood, Transform3D(Basis(), p + Vector3(0, 0.08, 0)), 0.45, 0.45, 0.62, 12, Color("#a87a4f"))
+				for s in [-1.0, 1.0]:
+					var xf := Transform3D(Basis(Vector3.UP, s * 1.4), p + Vector3(s * 1.2, 0.08, 0.3))
+					b.box(wood, xf * Transform3D(Basis(), Vector3(0, 0.3, 0)), Vector3(0.6, 0.06, 0.8), Color("#d9b07a"))
+					b.box(cloth, xf * Transform3D(Basis(Vector3.RIGHT, -0.45), Vector3(0, 0.62, 0.46)), Vector3(0.58, 0.75, 0.05), pc)
+			"washing":
+				for s in [-1.0, 1.0]:
+					b.cylinder(wood, Transform3D(Basis(), p + Vector3(s * 2.1, 0, 0)), 0.045, 0.045, 1.95, 6, Color("#8a6a52"))
+				add_box("washing", p + Vector3(0, 1.3, 0), Vector3(4.2, 1.2, 0.8))
+				for row in 2:
+					var z := -0.35 + row * 0.7
+					b.box_mm(wood, p + Vector3(-2.1, 1.88, z - 0.01), p + Vector3(2.1, 1.9, z + 0.01), Color("#efe6d4"))
+					var x := -1.85
+					while x < 1.6:
+						var w := g.randf_range(0.35, 0.95)
+						var h := g.randf_range(0.5, 1.15)
+						b.box_mm(cloth, p + Vector3(x, 1.88 - h, z - 0.012), p + Vector3(x + w, 1.88, z + 0.012), Color(["#fbf6ea", "#e8546a", "#6fb4e8", "#f2c14e", "#fbf6ea", "#8fd0a0", "#c9a3e0"][g.randi() % 7]))
+						x += w + 0.1
+			"boxes":
+				for k in 3:
+					var q := p + Vector3(0, 0, -1.3 + k * 1.3)
+					b.box_mm(wood, q + Vector3(-1.5, 0, -0.4), q + Vector3(1.5, 0.42, 0.4), Color("#9a7350"))
+					for j in 6:
+						var f := q + Vector3(-1.25 + j * 0.5, 0.62, g.randf_range(-0.1, 0.1))
+						b.sphere(Mats.get_mat("foliage"), f, Vector3(0.27, g.randf_range(0.25, 0.42), 0.3), 4, 7, Color(TownBuilder.GREENS[g.randi() % 5]))
+						b.sphere(solid, f + Vector3(0.1, 0.2, 0.2), Vector3.ONE * 0.07, 3, 6, Color("#e8483f") if k != 1 else Color("#f2c14e"))
+			"loft":
+				add_box("wall", p + Vector3(0, 0.95, 0), Vector3(2.4, 1.9, 1.6))
+				b.box_mm(wood, p + Vector3(-1.1, 0.35, -0.7), p + Vector3(1.1, 1.75, 0.7), Color("#7fa7b8"))
+				b.box_mm(Mats.get_mat("shingle"), p + Vector3(-1.25, 1.75, -0.85), p + Vector3(1.25, 1.87, 0.85), Color("#b5594a"))
+				for sx in [-0.9, 0.9]:
+					for sz in [-0.5, 0.5]:
+						b.box_mm(wood, p + Vector3(sx - 0.05, 0, sz - 0.05), p + Vector3(sx + 0.05, 0.35, sz + 0.05), Color("#8a6a52"))
+				for k in 6:
+					var h := p + Vector3(-0.75 + (k % 3) * 0.75, 0.75 + int(k / 3.0) * 0.55, 0.705)
+					b.box_mm(solid, h - Vector3(0.15, 0.17, 0.0), h + Vector3(0.15, 0.17, 0.01), Color("#33302e"))
+				for k in 5:
+					var bp := p + Vector3(g.randf_range(-1.6, 1.6), 0.12, g.randf_range(0.9, 1.7))
+					b.sphere(solid, bp, Vector3(0.09, 0.1, 0.15), 4, 7, Color("#b9bfc9"))
+					b.sphere(solid, bp + Vector3(0, 0.13, 0.1), Vector3.ONE * 0.055, 4, 6, Color("#7d8798"))
+			"dish":
+				b.cylinder(metal, Transform3D(Basis(), p), 0.06, 0.06, 1.0, 6, Color("#6b7078"))
+				var dxf := Transform3D(Basis(Vector3.UP, g.randf_range(-0.6, 0.6)) * Basis(Vector3.RIGHT, 1.0), p + Vector3(0, 1.15, 0))
+				b.cylinder(metal, dxf, 0.15, 0.75, 0.24, 16, Color("#e6e8ea"))
+				b.cylinder(metal, dxf, 0.02, 0.02, 0.7, 4, Color("#6b7078"))
+				b.sphere(solid, dxf * Vector3(0, 0.7, 0), Vector3.ONE * 0.07, 4, 6, Color("#c8423b"))
+				for k in 2:
+					var q := p + Vector3(-1.5 + k * 0.9, 0, 0.9)
+					b.box_mm(solid, q, q + Vector3(0.6, 0.5, 0.6), Color(["#c98a5a", "#8fb3cf"][k]))
+
+
+## The posters on the side a plane flies toward: a paper plane over the hills, a big ice cream,
+## a cup of cocoa, or a guitar-string sunset.
+func _billboard_art(b: MeshBuilder, p: Vector3, pick: int) -> void:
+	var solid := Mats.get_mat("solid")
+	var at := func(x: float, y: float, d := 0.02) -> Vector3: return p + Vector3(x, 3.9 + y, d)
+	var face := Basis(Vector3.RIGHT, PI * 0.5)
+	var disc := func(x: float, y: float, r: float, col: Color, d: float) -> void:
+		b.cylinder(solid, Transform3D(face, at.call(x, y, d)), r, r, 0.01, 22, col)
+	var bar := func(x0: float, y0: float, x1: float, y1: float, col: Color, d: float) -> void:
+		b.box_mm(solid, at.call(x0, y0, 0.0), at.call(x1, y1, d), col, 63 - 32)
+	match pick % 4:
+		0:
+			bar.call(-3.7, -1.2, 3.7, 1.2, Color("#7cc7ee"), 0.02)
+			disc.call(2.4, 0.45, 0.5, Color("#ffd75e"), 0.03)
+			bar.call(-3.7, -1.2, 3.7, -0.65, Color("#6fb65a"), 0.03)
+			b.poly(solid, PackedVector3Array([at.call(-2.2, -0.35, 0.05), at.call(1.4, 0.6, 0.05), at.call(-1.2, 0.05, 0.05)]), Color("#fffaf0"))
+			b.poly(solid, PackedVector3Array([at.call(-1.2, 0.05, 0.05), at.call(1.4, 0.6, 0.05), at.call(-2.4, 0.75, 0.05)]), Color("#e4dccb"))
+		1:
+			bar.call(-3.7, -1.2, 3.7, 1.2, Color("#ff9dbb"), 0.02)
+			b.poly(solid, PackedVector3Array([at.call(-1.75, -1.05, 0.04), at.call(-1.25, 0.1, 0.04), at.call(-2.25, 0.1, 0.04)]), Color("#e0a45c"))
+			disc.call(-1.75, 0.3, 0.52, Color("#fff4dd"), 0.05)
+			disc.call(-1.75, 0.72, 0.36, Color("#c8423b"), 0.06)
+			for i in 3:
+				bar.call(-0.6, 0.45 - i * 0.55, 2.9 - i * 0.7, 0.72 - i * 0.55, Color("#fffaf0"), 0.04)
+		2:
+			bar.call(-3.7, -1.2, 3.7, 1.2, Color("#2f8f8a"), 0.02)
+			bar.call(0.8, -0.85, 2.5, 0.35, Color("#fff4dd"), 0.05)
+			disc.call(2.6, -0.25, 0.42, Color("#fff4dd"), 0.03)
+			disc.call(2.6, -0.25, 0.24, Color("#2f8f8a"), 0.04)
+			for i in 3:
+				disc.call(1.2 + i * 0.45, 0.42, 0.24, Color("#ffffff"), 0.06)
+			for i in 3:
+				bar.call(-3.0, 0.5 - i * 0.55, 0.1 - i * 0.5, 0.78 - i * 0.55, Color("#ffd75e") if i == 0 else Color("#e8f3ea"), 0.04)
+		_:
+			for i in 6:
+				bar.call(-3.7, -1.2 + i * 0.4, 3.7, -0.8 + i * 0.4, Color("#c8423b").lerp(Color("#ffd27a"), i / 5.0), 0.02)
+			disc.call(0.0, -0.1, 0.8, Color("#fff1c4"), 0.03)
+			for i in 5:
+				bar.call(-3.7, -1.05 + i * 0.16, 3.7, -1.0 + i * 0.16, Color("#7a2f4a"), 0.05)
 
 
 func _roof_feature(b: MeshBuilder, r: Rect2, top: float, f: String, rng: RandomNumberGenerator) -> void:
@@ -533,6 +717,7 @@ func _roof_feature(b: MeshBuilder, r: Rect2, top: float, f: String, rng: RandomN
 				b.box_mm(metal, p + Vector3(lx - 0.1, 0, -0.1), p + Vector3(lx + 0.1, 3.2, 0.1), Color("#4f5560"))
 			b.box_mm(Mats.get_mat("solid"), p + Vector3(-4.0, 2.4, -0.15), p + Vector3(4.0, 5.4, 0.0), Color("#f6efe0"))
 			b.box_mm(Mats.get_mat("solid"), p + Vector3(-3.7, 2.7, -0.17), p + Vector3(3.7, 5.1, -0.15), Color(["#6ec6ff", "#f6a96b", "#8fe3b0", "#ff7eb6"][rng.randi() % 4]))
+			_billboard_art(b, p, int(absf(c.x * 7.0 + c.z * 3.0 + top)))
 		"antenna":
 			var p := c + Vector3(hx * 0.6, 0, -hz * 0.5)
 			b.cylinder(metal, Transform3D(Basis(), p), 0.08, 0.03, 5.5, 5, Color("#9aa3a8"))
