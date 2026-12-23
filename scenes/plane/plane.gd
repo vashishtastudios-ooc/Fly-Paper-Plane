@@ -188,6 +188,15 @@ var _bend_v := 0.0
 var _asym := 0.0
 var _flut := 0.0
 var _flex_t := 0.0
+## After a crash: scrunched up (0..1), tumbling down with `_fall_v` until it comes to rest.
+var _crumple := 0.0
+var _falling := false
+var _fall_v := Vector3.ZERO
+var _fall_t := 0.0
+var _fall_spin := Vector3.ZERO
+var _fall_kind := ""
+## Crashes where the plane stays caught where it hit.
+const CAUGHT := ["tree", "line", "washing", "sheet", "banner", "gear"]
 
 
 func _ready() -> void:
@@ -255,6 +264,7 @@ func _update_flex(dt: float) -> void:
 			m.set_shader_parameter("bend_r", _bend - _asym)
 			m.set_shader_parameter("flutter", _flut)
 			m.set_shader_parameter("half_span", half)
+			m.set_shader_parameter("crumple", _crumple)
 
 
 ## This plane's own copy of the paper (or sticker) material, so its flex doesn't bend every
@@ -304,6 +314,7 @@ func launch(pos: Vector3, yaw: float) -> void:
 	_thermal_cooldown = 0.0
 	_visual.scale = Vector3.ONE
 	_visual.rotation = Vector3.ZERO
+	_flatten()
 	_trail.clear()
 	mode = Mode.FLYING
 	visible = true
@@ -489,7 +500,7 @@ func _physics_process(dt: float) -> void:
 		Mode.LANDED:
 			_skid(dt)
 		Mode.CRASHED:
-			pass
+			_fall(dt)
 
 
 func _fly(dt: float) -> void:
@@ -933,7 +944,18 @@ func _crash(message: String, kind: String, at: Vector3, touch: Variant = null) -
 	_trail.active = false
 	state.pos = at
 	position = at
-	if kind != "stopped" and kind != "soaked":
+	_fall_kind = kind
+	_falling = kind == "out"
+	if kind == "out":
+		_fall_v = velocity()
+	elif kind != "stopped" and kind != "soaked":
+		# Bounces back off whatever it hit, scrunches up and flutters down.
+		var back := -velocity().normalized()
+		if touch != null and (at - (touch as Vector3)).length() > 0.02:
+			back = (at - (touch as Vector3)).normalized()
+		_fall_v = back * 1.5 + Vector3.UP * 1.3
+		_falling = not kind in CAUGHT
+		_scrunch()
 		_play_crash_fx(kind)
 		_play_bonk(touch if touch != null else at)
 	crashed.emit(message, kind)
@@ -978,16 +1000,18 @@ func _build_effects() -> void:
 	_scraps.name = "Scraps"
 	_scraps.one_shot = true
 	_scraps.emitting = false
-	_scraps.amount = 26
-	_scraps.lifetime = 1.6
+	_scraps.amount = 44
+	_scraps.lifetime = 2.4
 	_scraps.explosiveness = 1.0
 	_scraps.top_level = true
 	var sm := ParticleProcessMaterial.new()
 	sm.direction = Vector3.UP
 	sm.spread = 120.0
-	sm.initial_velocity_min = 1.5
-	sm.initial_velocity_max = 4.0
-	sm.gravity = Vector3(0, -6.0, 0)
+	sm.initial_velocity_min = 1.8
+	sm.initial_velocity_max = 5.0
+	sm.gravity = Vector3(0, -2.6, 0)
+	sm.damping_min = 1.6
+	sm.damping_max = 3.2
 	sm.angular_velocity_min = -400.0
 	sm.angular_velocity_max = 400.0
 	sm.angle_max = 360.0
@@ -995,7 +1019,7 @@ func _build_effects() -> void:
 	sm.scale_max = 1.2
 	_scraps.process_material = sm
 	var sq := QuadMesh.new()
-	sq.size = Vector2(0.09, 0.07)
+	sq.size = Vector2(0.12, 0.09)
 	var paper := StandardMaterial3D.new()
 	paper.albedo_texture = TexGen.get_tex("paper")
 	paper.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -1091,8 +1115,8 @@ func _play_bonk(at: Vector3) -> void:
 	var mat := _bonk.material_override as StandardMaterial3D
 	mat.albedo_color.a = 1.0
 	var tw := create_tween()
-	tw.tween_property(_bonk, "scale", Vector3.ONE * 1.4, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.45)
+	tw.tween_property(_bonk, "scale", Vector3.ONE * 1.1, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.2)
 	tw.tween_callback(func(): _bonk.visible = false)
 
 
@@ -1118,9 +1142,83 @@ func _play_crash_fx(kind: String) -> void:
 		Audio.play("splash", -2.0)
 	else:
 		Audio.play("crumple", 0.0)
+
+
+# --- After a crash ----------------------------------------------------------------------------
+
+## The paper scrunches up with a springy little overshoot.
+func _scrunch() -> void:
+	_fall_t = 0.0
+	_fall_spin = Vector3(randf_range(3.0, 5.0), randf_range(-3.0, 3.0), randf_range(-4.5, 4.5))
+	var flat := _fall_kind == "press" or _fall_kind == "ram"
+	for mi: MeshInstance3D in [_visual.get_node_or_null("Model"), _visual.get_node_or_null("Model/Sticker")]:
+		if mi and mi.mesh and mi.visible and not mi.has_meta("flat_mesh"):
+			mi.set_meta("flat_mesh", mi.mesh)
+			mi.mesh = PaperPlaneMesh.finer(mi.mesh)
 	var tw := create_tween().set_parallel(true).set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	tw.tween_property(_visual, "scale", Vector3(0.55, 0.32, 0.42), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_visual, "rotation", _visual.rotation + Vector3(1.2, 2.6, 0.8), 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "_crumple", 0.35 if flat else 1.0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if flat:
+		tw.tween_property(_visual, "scale", Vector3(1.25, 0.12, 1.25), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _flatten() -> void:
+	_crumple = 0.0
+	_falling = false
+	for mi: MeshInstance3D in [_visual.get_node_or_null("Model"), _visual.get_node_or_null("Model/Sticker")]:
+		if mi and mi.has_meta("flat_mesh"):
+			mi.mesh = mi.get_meta("flat_mesh")
+			mi.remove_meta("flat_mesh")
+
+
+## Tumbles and flutters down like a scrap of paper until it lands on something.
+func _fall(dt: float) -> void:
+	if not _falling:
+		return
+	_fall_t += dt
+	if _fall_kind == "out":
+		# Out of the map: off it goes, over the hills.
+		position += _fall_v * dt
+		_falling = _fall_t < 6.0
+		return
+	_fall_v.y -= 7.0 * dt
+	_fall_v *= exp(-1.7 * dt)
+	var sway := Vector3(cos(_fall_t * 5.0 + _fall_spin.x), 0.0, sin(_fall_t * 4.2 + _fall_spin.y)) * 0.7 * smoothstep(0.2, 0.9, _fall_t)
+	var step := (_fall_v + sway) * dt
+	var space := get_world_3d().direct_space_state
+	_query.transform = Transform3D(Basis(), position)
+	_query.motion = step
+	var res := space.cast_motion(_query)
+	if res.size() == 2 and res[0] < 1.0:
+		var down := PhysicsRayQueryParameters3D.create(position, position + Vector3(0, -collision_radius - 0.12, 0), 1 | 2)
+		if _fall_v.y < 0.0 and not space.intersect_ray(down).is_empty():
+			_come_to_rest()
+			return
+		# A wall in the way: only fall.
+		step = Vector3(0, step.y, 0)
+		_fall_v.x *= 0.5
+		_fall_v.z *= 0.5
+		_query.motion = step
+		res = space.cast_motion(_query)
+		step *= res[0] if res.size() == 2 else 1.0
+	position += step
+	_visual.rotation += _fall_spin * dt * clampf(1.4 - _fall_t * 0.35, 0.4, 1.4)
+	var water := Terrain.water_height(position.x, position.z)
+	var ground := Terrain.ground_height(position.x, position.z)
+	if position.y < water + 0.03:
+		position.y = water + 0.03
+		if _fall_kind != "water":
+			_spray_burst(position, 14)
+		_come_to_rest()
+	elif position.y - 0.1 < ground:
+		position.y = ground + 0.1
+		_come_to_rest()
+
+
+func _come_to_rest() -> void:
+	_falling = false
+	var up := Vector3(roundf(_visual.rotation.x / TAU) * TAU + 0.12, _visual.rotation.y, roundf(_visual.rotation.z / TAU) * TAU - 0.25)
+	var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	tw.tween_property(_visual, "rotation", up, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 # --- Wingtip trails ---------------------------------------------------------------------------

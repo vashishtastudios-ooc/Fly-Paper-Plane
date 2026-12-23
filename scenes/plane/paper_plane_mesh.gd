@@ -326,3 +326,46 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color
 		st.set_normal(n)
 		st.set_uv(_uv(p))
 		st.add_vertex(p)
+
+
+static var _fine := {}
+
+## The same mesh with every triangle split into 64 (it looks no different), so it can crumple.
+static func finer(src: Mesh) -> ArrayMesh:
+	if _fine.has(src):
+		return _fine[src]
+	var arrays := src.surface_get_arrays(0)
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+	var col: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 8
+	for t in idx.size() / 3:
+		var a := idx[t * 3]
+		var b := idx[t * 3 + 1]
+		var c := idx[t * 3 + 2]
+		var put := func(i: int, j: int) -> void:
+			var s := float(i) / n
+			var u := float(j) / n
+			var w := 1.0 - s - u
+			if col.size() > 0:
+				st.set_color(col[a] * w + col[b] * s + col[c] * u)
+			if uv.size() > 0:
+				st.set_uv(uv[a] * w + uv[b] * s + uv[c] * u)
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v[a] * w + v[b] * s + v[c] * u)
+		for i in n:
+			for j in n - i:
+				put.call(i, j)
+				put.call(i + 1, j)
+				put.call(i, j + 1)
+				if i + j < n - 1:
+					put.call(i + 1, j)
+					put.call(i + 1, j + 1)
+					put.call(i, j + 1)
+	var out := st.commit()
+	out.surface_set_material(0, src.surface_get_material(0))
+	_fine[src] = out
+	return out

@@ -14,15 +14,55 @@ class RibbonStars extends Control:
 		custom_minimum_size = Vector2(s * 2.2 * 3, s * 2.2)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	## Stamping: how long each ribbon has been on the paper (below 0 = still to come).
+	var _ages: Array[float] = []
+
 	func set_filled(n: int) -> void:
 		filled = n
+		_ages.clear()
 		queue_redraw()
+
+	## The ribbons are stamped on one after another, each with a thump and a higher note.
+	func stamp(n: int, wait := 0.4) -> void:
+		filled = n
+		_ages.clear()
+		for i in n:
+			_ages.append(-wait - i * 0.34)
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if _ages.is_empty() or not is_visible_in_tree():
+			return
+		var busy := false
+		for i in _ages.size():
+			var before := _ages[i]
+			_ages[i] += delta
+			if before < 0.12 and _ages[i] >= 0.12:
+				Audio.play("ring", -3.0, 1.0 + 0.19 * i)
+				Audio.play("click", 0.0, 0.6)
+			busy = busy or _ages[i] < 0.6
+		queue_redraw()
+		if not busy:
+			_ages.clear()
 
 	func _draw() -> void:
 		for i in 3:
 			var c := Vector2(star_size * 1.1 + i * star_size * 2.2, size.y * 0.5)
-			var on := i < filled
-			UIKit.draw_star(self, c, star_size, UIKit.GOLD if on else Color(0, 0, 0, 0.08), UIKit.GOLD_DEEP if on else Color(UIKit.PENCIL, 0.45))
+			var age: float = _ages[i] if i < _ages.size() else 9.0
+			var on := i < filled and age >= 0.0
+			if not on or age < 0.12:
+				UIKit.draw_star(self, c, star_size, Color(0, 0, 0, 0.08), Color(UIKit.PENCIL, 0.45))
+			if on:
+				# Swoops in big, thumps down a touch too small, settles; a ring of ink dashes flies out.
+				var k := clampf(age / 0.12, 0.0, 1.0)
+				var s := lerpf(3.0, 0.88, k * k) if k < 1.0 else lerpf(0.88, 1.0, clampf((age - 0.12) / 0.12, 0.0, 1.0))
+				UIKit.draw_star(self, c, star_size * s, Color(UIKit.GOLD, 0.35 + 0.65 * k), Color(UIKit.GOLD_DEEP, k))
+				var b := clampf((age - 0.12) / 0.4, 0.0, 1.0)
+				if k >= 1.0 and b < 1.0:
+					for q in 10:
+						var d := Vector2.from_angle(TAU * q / 10.0 + 0.2)
+						var r0 := star_size * lerpf(1.1, 1.9, 1.0 - pow(1.0 - b, 2.0))
+						draw_line(c + d * r0, c + d * (r0 + star_size * 0.4 * (1.0 - b)), Color(UIKit.GOLD_DEEP, 1.0 - b), 2.5, true)
 
 
 ## Gust charges: three circles that fill up.

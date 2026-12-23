@@ -693,6 +693,7 @@ func _on_landed(info: Dictionary) -> void:
 		# Lessons done: no score, just a well done and on to Flight 1.
 		_lessons.on_landed()
 		cam.orbit_center = info.position
+		cam.orbit_radius = 5.5
 		cam.set_mode(ChaseCamera.Mode.ORBIT)
 		hud.banner("Well done!", UIKit.LIFT, 2.0)
 		level.hide_guides()
@@ -742,9 +743,11 @@ func _on_landed(info: Dictionary) -> void:
 	_pending = {"kind": "land", "score": score, "stats": stats, "best": is_best, "unlocks": unlocks}
 	Settings.vibrate(60)
 	cam.orbit_center = info.position
+	cam.orbit_radius = 5.0
 	cam.set_mode(ChaseCamera.Mode.ORBIT)
 	var zone_col: Color = {"bullseye": UIKit.GOLD, "inner": Color("#8fe3b0"), "outer": Color("#bfe3ff"), "edge": Color("#ffd9a1")}[score.zone]
 	hud.banner_now(score.headline, zone_col, 1.8)
+	hud.drop_tips()
 	hud.float_text(info.position, "+%d" % (score.accuracy + score.bullseye_bonus), zone_col)
 	# The landing's points (target, soft touchdown, time) burst into the score tag, which ends on
 	# the flight's total.
@@ -752,6 +755,9 @@ func _on_landed(info: Dictionary) -> void:
 	if level.pad:
 		level.pad.mark(info.position)
 	hud.pop(info.position, cam, zone_col, score.zone == "bullseye")
+	# Two ribbons and up earn a shower of paper confetti.
+	if score.ribbons >= 2 and score.zone != "bullseye":
+		hud.confetti(60 if score.ribbons == 2 else 110)
 	if score.zone == "bullseye":
 		# Confetti, a fanfare and a short slow-motion moment.
 		hud.confetti()
@@ -789,6 +795,7 @@ func _on_crashed(message: String, _kind: String) -> void:
 			cam.shake(0.5)
 			Settings.vibrate(80)
 		cam.orbit_center = plane.state.pos
+		cam.orbit_radius = 3.2 if _kind != "out" else 5.5
 		cam.set_mode(ChaseCamera.Mode.ORBIT)
 		touch.close()
 		Audio.set_wind(0.0, false)
@@ -801,12 +808,15 @@ func _on_crashed(message: String, _kind: String) -> void:
 		# Lessons are forgiving: a moment to see what happened, then back in the air.
 		hud.banner(message + "  Let's try that again!", Color("#ffd9a1"), 1.2)
 		cam.orbit_center = plane.state.pos
+		cam.orbit_radius = 3.2 if _kind != "out" else 5.5
 		cam.set_mode(ChaseCamera.Mode.ORBIT)
 		level.hide_guides()
 		touch.close()
 		_respawn_timer = 1.3
 		return
 	ghost.visible = false
+	# What happened first; anything earned on the way shows after it.
+	hud.banner_now(message, Color("#ffb3a1"), 1.3)
 	if plane.flight_time < 1.0:
 		Profile.feat("paper_cut")
 	Profile.record_crash(Game.level_id(Game.current_level), _kind)
@@ -822,12 +832,12 @@ func _on_crashed(message: String, _kind: String) -> void:
 		cam.shake(0.9)
 		Settings.vibrate(120)
 	cam.orbit_center = plane.state.pos
+	cam.orbit_radius = 3.2 if _kind != "out" else 5.5
 	cam.set_mode(ChaseCamera.Mode.ORBIT)
-	hud.banner(message, Color("#ffb3a1"), 1.3)
 	level.hide_guides()
 	touch.close()
 	Audio.set_wind(0.0, false)
-	_end_timer = 1.6
+	_end_timer = 2.3
 
 
 func _show_result() -> void:
@@ -925,6 +935,9 @@ func _process(delta: float) -> void:
 			Audio.set_wind(plane.state.v, true)
 		Game.State.LANDED, Game.State.CRASHED:
 			hud.update_flight(plane, level, cam, plane.flight_time, delta)
+			if Game.state == Game.State.CRASHED and plane._fall_kind != "out":
+				# Stay with the plane as it flutters down.
+				cam.orbit_center = plane.get_global_transform_interpolated().origin
 			var before_hint := _ended_for
 			_ended_for += delta
 			if Game.state == Game.State.CRASHED and before_hint < 0.4 and _ended_for >= 0.4 and _end_timer > 0.0:

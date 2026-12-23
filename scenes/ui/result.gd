@@ -121,7 +121,7 @@ func show_landing(score: Dictionary, stats: Dictionary, is_best: bool, has_next:
 	_close.text = "%.1f m from the centre  ·  +%d" % [stats.dist, score.accuracy + score.bullseye_bonus]
 	_sub.text = Quips.landing_zone(score.zone) + ("  Ouch, a hard landing: one ribbon less." if score.hard else "")
 	_ribbons.visible = true
-	_ribbons.set_filled(score.ribbons)
+	_ribbons.stamp(score.ribbons, 0.45)
 	_route.visible = false
 	_tip.visible = false
 	_retry_big.visible = false

@@ -27,6 +27,8 @@ var menu_frame := Vector2(0.5, 0.5)
 var intro_center := Vector3.ZERO
 var intro_yaw := 0.0
 var orbit_center := Vector3.ZERO
+## How far the end-of-flight camera circles: closer after a crash, to see the crumpled plane.
+var orbit_radius := 5.5
 
 var _time := 0.0
 var _since_launch := 10.0
@@ -169,8 +171,8 @@ func _update(delta: float, snap: bool) -> void:
 				desired = _avoid_walls(p + Vector3(0, 0.15, 0), desired)
 		Mode.ORBIT:
 			_orbit_angle += delta * 0.32
-			var r2 := 5.5
-			desired = orbit_center + Vector3(sin(_orbit_angle) * r2, 2.3, cos(_orbit_angle) * r2)
+			var r2 := orbit_radius
+			desired = orbit_center + Vector3(sin(_orbit_angle) * r2, r2 * 0.42, cos(_orbit_angle) * r2)
 			desired = _clamp_to_world(desired, orbit_center)
 			desired = _avoid_walls(orbit_center + Vector3(0, 0.4, 0), desired)
 			look = orbit_center + Vector3(0, 0.3, 0)

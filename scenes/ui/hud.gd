@@ -518,10 +518,15 @@ func tip(text: String, duration := 3.0) -> void:
 
 ## Shows a tip straight away, dropping whatever tip is showing or waiting.
 func tip_now(text: String, duration := 3.0) -> void:
+	drop_tips()
+	tip(text, duration)
+
+
+func drop_tips() -> void:
 	_tip_queue.clear()
 	if _tip_tween:
 		_tip_tween.kill()
-	tip(text, duration)
+	_tip_tag.modulate.a = 0.0
 
 
 ## Bottom middle; above the thumbs on an upright phone. Long tips wrap onto two lines.
@@ -583,8 +588,8 @@ func pop(world_pos: Vector3, cam: Camera3D, color: Color, big := false) -> void:
 
 
 ## Paper confetti raining down from the top of the screen (a bullseye).
-func confetti() -> void:
-	_fx.add_confetti(Settings.viewport_size())
+func confetti(count := 150) -> void:
+	_fx.add_confetti(Settings.viewport_size(), count)
 
 
 # --- Paper pieces ---------------------------------------------------------------------------
@@ -711,10 +716,10 @@ class FxLayer extends Control:
 	func add_pop(at: Vector2, col: Color, big: bool) -> void:
 		_pops.append({"at": at, "t": 0.0, "col": col, "big": big})
 
-	func add_confetti(s: Vector2) -> void:
+	func add_confetti(s: Vector2, count := 150) -> void:
 		var cols := [Color("#e8546a"), Color("#f2c14e"), Color("#6fb4e8"), Color("#7fd08c"), Color("#c38be8"), Color("#ff9a33")]
 		# Starts already on screen (the top third) so it shows straight away, even in slow motion.
-		for i in 130:
+		for i in count:
 			_confetti.append({"p": Vector2(_rng.randf_range(0, s.x), _rng.randf_range(-s.y * 0.15, s.y * 0.35)),
 				"v": Vector2(_rng.randf_range(-40, 40), _rng.randf_range(160, 320)), "a": _rng.randf() * TAU,
 				"w": _rng.randf_range(-6.0, 6.0), "col": cols[i % cols.size()], "s": _rng.randf_range(6.0, 11.0)})
