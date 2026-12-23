@@ -73,7 +73,8 @@ func _build(b: MeshBuilder) -> void:
 		b.quad(paint, Vector3(x1, bottom, -w1 * k0), Vector3(x1, bottom, w1 * k0), Vector3(x0, bottom, w0 * k0), Vector3(x0, bottom, -w0 * k0), hull_color.darkened(0.3))
 	# Transom (flat stern).
 	var ws := _hull_half(-h)
-	b.quad(paint, Vector3(-h, bottom, ws * 0.35), Vector3(-h, bottom, -ws * 0.35), Vector3(-h, rail, -ws), Vector3(-h, rail, ws), hull_color)
+	b.quad(paint, Vector3(-h, bottom, -ws * 0.35), Vector3(-h, bottom, ws * 0.35), Vector3(-h, 0.05, ws * 0.98), Vector3(-h, 0.05, -ws * 0.98), hull_color.darkened(0.25))
+	b.quad(paint, Vector3(-h, 0.05, -ws * 0.98), Vector3(-h, 0.05, ws * 0.98), Vector3(-h, rail, ws), Vector3(-h, rail, -ws), hull_color)
 	if kind == "ferry":
 		_build_ferry_cabin(b)
 	elif kind == "fishing":
@@ -91,13 +92,33 @@ func _build(b: MeshBuilder) -> void:
 		# Tall mast with a mainsail and a jib.
 		var mx := h * 0.15
 		var top := deck_y + 8.5
-		b.cylinder(Mats.get_mat("metal"), Transform3D(Basis(), Vector3(mx, deck_y, 0)), 0.08, 0.06, 8.5, 6, Color("#e8e8e8"))
-		b.cylinder(Mats.get_mat("metal"), Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(mx, deck_y + 1.3, 0)), 0.06, 0.06, h * 1.15, 6, Color("#e8e8e8"))
-		var cloth := Mats.get_mat("cloth")
-		var sail := Color("#fbf8f0")
-		b.poly(cloth, PackedVector3Array([Vector3(mx - 0.1, deck_y + 1.35, 0.02), Vector3(mx - h * 1.1, deck_y + 1.35, 0.02), Vector3(mx - 0.1, top - 0.3, 0.02)]), sail)
-		b.poly(cloth, PackedVector3Array([Vector3(mx + 0.1, deck_y + 0.6, -0.02), Vector3(mx + 0.1, top - 0.6, -0.02), Vector3(h - 0.2, deck_y + 0.5, -0.02)]), sail.darkened(0.04))
+		b.cylinder(Mats.get_mat("sail"), Transform3D(Basis(), Vector3(mx, deck_y, 0)), 0.08, 0.06, 8.5, 6, Color("#e8e8e8"))
+		b.cylinder(Mats.get_mat("sail"), Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(mx, deck_y + 1.3, 0)), 0.06, 0.06, h * 1.15, 6, Color("#e8e8e8"))
+		var tint := hull_color if hull_color.get_luminance() < 0.75 else Color("#c8423b")
+		_sail(b, Vector3(mx - 0.1, deck_y + 1.35, 0.02), Vector3(mx - h * 1.1, deck_y + 1.35, 0.02), Vector3(mx - 0.1, top - 0.3, 0.02), 0.42, tint, [6, 7])
+		_sail(b, Vector3(mx + 0.1, deck_y + 0.6, -0.02), Vector3(h - 0.2, deck_y + 0.5, -0.02), Vector3(mx + 0.1, top - 0.6, -0.02), 0.32, tint, [0])
+		# A pennant at the masthead.
+		b.poly(Mats.get_mat("sail"), PackedVector3Array([Vector3(mx, top + 0.05, 0), Vector3(mx, top - 0.35, 0), Vector3(mx - 1.0, top - 0.15, 0.12)]), tint)
 		b.box_mm(paint, Vector3(-h * 0.45, deck_y, -beam * 0.25), Vector3(0.0, deck_y + 0.55, beam * 0.25), cabin_color)
+
+
+## A sail full of wind: sewn from ten panels, bellying out by `belly`, with coloured `bands`.
+func _sail(b: MeshBuilder, tack: Vector3, clew: Vector3, head: Vector3, belly: float, tint: Color, bands: Array) -> void:
+	var cloth := Mats.get_mat("sail")
+	var rows := 10
+	var cols := 5
+	var at := func(i: int, j: int) -> Vector3:
+		var v := float(j) / rows
+		var u := float(i) / cols
+		var p := tack.lerp(head, v).lerp(clew.lerp(head, v), u)
+		p.z += belly * sin(PI * u) * sin(PI * minf(v * 0.85 + 0.15, 1.0))
+		return p
+	for j in rows:
+		var col := tint if j in bands else Color("#fbf8f0").darkened(0.035 * (j % 2))
+		for i in cols:
+			b.tri(cloth, at.call(i, j), at.call(i + 1, j), at.call(i + 1, j + 1), col)
+			if j < rows - 1:
+				b.tri(cloth, at.call(i, j), at.call(i + 1, j + 1), at.call(i, j + 1), col)
 
 
 ## Ferry cabin: local x -CX..CX, z -CZ..CZ, deck to deck + CH, with an open window in each long

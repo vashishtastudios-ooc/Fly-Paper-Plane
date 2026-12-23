@@ -22,7 +22,8 @@ const BOATHOUSE_HALF := Vector2(5.0, 10.0)
 const BREAKWATER := [Vector3(50, 0, -34), Vector3(54, 0, -78), Vector3(38, 0, -110), Vector3(10, 0, -118)]
 const BREAKWATER_Y := 1.8
 const CRANE := Vector3(30, 0, 0)
-const HOUSE_COLORS := ["#f5f0e5", "#a9c9db", "#f2d58f", "#e9b7a1", "#cfe3e8", "#ffffff", "#b9d6a8"]
+const HOUSE_COLORS := ["#fff4dc", "#8fcbe6", "#ffd070", "#f79f80", "#a9e0d2", "#ffb3c4", "#b5dc8c"]
+const HARBOUR_HOUSE := preload("res://props/harbour_house.gd")
 
 var _houses: Array[Vector3] = []
 
@@ -117,6 +118,9 @@ func _h_terrain() -> void:
 		for ix in nx:
 			var x := x0 + ix * step
 			var h := _ground(x, z)
+			# The ground stays back under the promenade, so none pokes out through the quay wall.
+			if absf(x) < HarbourTerrain.QUAY_HALF - 1.0 and HarbourTerrain.inland(x, z) < 5.0:
+				h = minf(h, -3.8)
 			verts.append(Vector3(x, h, z))
 			var hx := _ground(x + 0.5, z) - _ground(x - 0.5, z)
 			var hz := _ground(x, z + 0.5) - _ground(x, z - 0.5)
@@ -182,10 +186,63 @@ func _h_sea() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Sea"
 	mi.mesh = pm
-	mi.material_override = Mats.get_mat("water")
+	var sea := Mats.get_mat("sea") as ShaderMaterial
+	sea.set_shader_parameter("ripples", _ripple_texture())
+	sea.set_shader_parameter("shore_map", _shore_texture())
+	mi.material_override = sea
 	mi.position = Vector3(0, SEA_Y, -300)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+
+## Tiling noise for the sea: the slopes of the ripples (rg) and patches for the foam (b).
+func _ripple_texture() -> ImageTexture:
+	var s := 256
+	var n := FastNoiseLite.new()
+	n.seed = 41
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 0.022
+	n.fractal_octaves = 4
+	var hd := n.get_seamless_image(s, s).get_data()
+	n.seed = 97
+	n.frequency = 0.03
+	var fd := n.get_seamless_image(s, s).get_data()
+	var out := PackedByteArray()
+	out.resize(s * s * 3)
+	for y in s:
+		var row := y * s
+		var up := ((y + 1) % s) * s
+		var dn := ((y + s - 1) % s) * s
+		for x in s:
+			var i := (row + x) * 3
+			out[i] = clampi(128 + (hd[row + (x + 1) % s] - hd[row + (x + s - 1) % s]) * 5, 0, 255)
+			out[i + 1] = clampi(128 + (hd[up + x] - hd[dn + x]) * 5, 0, 255)
+			out[i + 2] = fd[row + x]
+	var img := Image.create_from_data(s, s, false, Image.FORMAT_RGB8, out)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## How deep the water is and how far the nearest wall is, every 4 m (see sea.gdshader).
+func _shore_texture() -> ImageTexture:
+	var nx := 141
+	var nz := 126
+	var img := Image.create(nx, nz, false, Image.FORMAT_RGH)
+	for iz in nz:
+		var z := -260.0 + iz * 4.0
+		for ix in nx:
+			var x := -280.0 + ix * 4.0
+			var wall := 20.0
+			var deep := SEA_Y - _ground(x, z)
+			var d := HarbourTerrain.inland(x, z)
+			if absf(x) < HarbourTerrain.QUAY_HALF + 2.0:
+				wall = maxf(-d, -4.0)
+				deep = 2.3
+			if x > -10.0 and x < 80.0 and z < -14.0 and z > -170.0:
+				for i in BREAKWATER.size() - 1:
+					wall = minf(wall, _seg_dist_2d(Vector3(x, 0, z), BREAKWATER[i], BREAKWATER[i + 1]) - 3.2)
+			img.set_pixel(ix, iz, Color(deep, wall, 0))
+	return ImageTexture.create_from_image(img)
 
 
 # --- Quay, pier and breakwater ------------------------------------------------------------------
@@ -202,7 +259,7 @@ func _h_quay(b: MeshBuilder) -> void:
 		var za := shore(xa)
 		var zb := shore(xb)
 		# Wall face down into the water and coping stones along the top.
-		b.quad(stone, Vector3(xa, -3.8, za), Vector3(xb, -3.8, zb), Vector3(xb, QUAY_Y + 0.12, zb), Vector3(xa, QUAY_Y + 0.12, za), Color("#cdbfa9"))
+		b.quad(stone, Vector3(xb, -3.8, zb), Vector3(xa, -3.8, za), Vector3(xa, QUAY_Y + 0.12, za), Vector3(xb, QUAY_Y + 0.12, zb), Color("#cdbfa9"))
 		var mid := Vector3((xa + xb) * 0.5, QUAY_Y + 0.06, (za + zb) * 0.5 + 0.35)
 		var yaw := -atan2(zb - za, xb - xa)
 		b.box(stone, Transform3D(Basis(Vector3.UP, yaw), mid), Vector3(xb - xa + 0.05, 0.24, 0.8), Color("#ddd3c2"))
@@ -210,6 +267,14 @@ func _h_quay(b: MeshBuilder) -> void:
 		# The promenade on top.
 		b.quad(paving, Vector3(xa, QUAY_Y + 0.02, za + 0.7), Vector3(xa, QUAY_Y + 0.02, za + 16.0), Vector3(xb, QUAY_Y + 0.02, zb + 16.0), Vector3(xb, QUAY_Y + 0.02, zb + 0.7), Color("#e8e1d3"))
 		x = xb
+	# The two ends of the quay: a stone wall back into the beach, with boulders at its foot.
+	for s in [-1.0, 1.0]:
+		var ze := shore(s * half)
+		b.box_mm(stone, Vector3(minf(s * half, s * (half + 0.5)), -3.8, ze - 0.05), Vector3(maxf(s * half, s * (half + 0.5)), QUAY_Y + 0.14, ze + 13.0), Color("#cdbfa9"), 63 - 8)
+		for i in 7:
+			var bz := ze - 1.0 + i * 1.25
+			var by := maxf(_ground(s * (half + 1.6), bz), SEA_Y - 0.4)
+			b.sphere(Mats.get_mat("plaster"), Vector3(s * (half + 1.4 + 0.5 * sin(i * 2.3)), by + 0.1, bz), Vector3(1.0 + 0.3 * sin(i * 1.7), 0.75 + 0.2 * cos(i * 2.9), 0.95), 5, 8, Color("#b2a898").darkened(0.05 * (i % 3)))
 	# Bollards along the edge, lamps and benches facing the water.
 	x = -half + 4.0
 	var k := 0
@@ -656,6 +721,10 @@ func _h_targets() -> void:
 # --- Town ----------------------------------------------------------------------------------
 
 func _h_town() -> void:
+	# (A die of its own for the house shapes, so the trees and everything after stay put.)
+	var hr := RandomNumberGenerator.new()
+	hr.seed = 2027
+	var made := 0
 	var rows := [32.0, 56.0, 82.0]
 	for r in rows.size():
 		var d: float = rows[r]
@@ -686,6 +755,23 @@ func _h_town() -> void:
 			# Facing the sea (-Z), standing on the ground at its front.
 			h.position = Vector3(jx, _ground(jx, z) - 0.15, z)
 			h.rotation.y = PI
+			var shape := made % 5
+			made += 1
+			if shape != 0 and shape != 3:
+				var o := HARBOUR_HOUSE.new()
+				o.batcher = batcher
+				o.kind = ["", "gable", "terrace", "", "arcade"][shape]
+				if r == 1 and absf(jx + 26.0) < 8.0:
+					o.kind = "chapel"
+				o.width = hr.randf_range(7.4, 8.4) if o.kind == "gable" else h.width
+				o.wall_color = h.wall_color if o.kind != "terrace" or hr.randf() < 0.4 else Color("#fffaf0")
+				o.roof_color = Color(["#b8644a", "#c9764f", "#a5523f", "#4f7f8f"][hr.randi() % 4])
+				o.accent = Color(["#2f6f8f", "#c8423b", "#3f7d4f", "#e0a13a", "#5a6fc0", "#d9675a"][hr.randi() % 6])
+				o.seed_value = h.seed_value
+				o.position = h.position + Vector3(0, 0.05, 0)
+				o.rotation.y = PI + hr.randf_range(-0.12, 0.12)
+				h.free()
+				h = o
 			add_child(h)
 			_houses.append(h.position)
 			x += 16.0
@@ -695,9 +781,36 @@ func _h_town() -> void:
 	var z := shore(40.0) + 16.0
 	while z < shore(40.0) + 110.0:
 		var z2 := z + 4.0
-		lane.quad(paving, Vector3(37.5, _ground(37.5, z) + 0.04, z), Vector3(42.5, _ground(42.5, z) + 0.04, z), Vector3(42.5, _ground(42.5, z2) + 0.04, z2), Vector3(37.5, _ground(37.5, z2) + 0.04, z2), Color("#e2d9c8"))
+		lane.quad(paving, Vector3(37.5, _ground(37.5, z) + 0.08, z), Vector3(37.5, _ground(37.5, z2) + 0.08, z2), Vector3(42.5, _ground(42.5, z2) + 0.08, z2), Vector3(42.5, _ground(42.5, z) + 0.08, z), Color("#e2d9c8"))
 		z = z2
-	add_child(lane.build_instance("HillLane", false))
+	# Lanes along the front of each row of houses, with a low stone wall on the sea side,
+	# flowers against it and a lamp now and then.
+	for r in rows.size():
+		var d: float = rows[r]
+		var x := -126.0 + r * 6.0
+		var k := 0
+		while x < (60.0 if r == 0 else 88.0):
+			var x2 := x + 2.0
+			var za := shore(x) + d - 7.6
+			var zb := shore(x2) + d - 7.6
+			lane.quad(paving, Vector3(x, _ground(x, za) + 0.08, za), Vector3(x, _ground(x, za + 2.4) + 0.08, za + 2.4), Vector3(x2, _ground(x2, zb + 2.4) + 0.08, zb + 2.4), Vector3(x2, _ground(x2, zb) + 0.08, zb), Color("#e2d9c8"))
+			var mid := Vector3(x + 1.0, 0, (za + zb) * 0.5 - 0.3)
+			mid.y = _ground(mid.x, mid.z)
+			if absf(mid.x - 40.0) > 4.0 and k % 11 > 1 and not _blocks_route(mid, mid.y + 1.0, 0.5):
+				var yaw := -atan2(zb - za, 2.0)
+				lane.box(Mats.get_mat("stone"), Transform3D(Basis(Vector3.UP, yaw), mid + Vector3(0, 0.1, 0)), Vector3(2.12 if k % 2 == 0 else 2.06, 1.1, 0.42), Color("#d8cdb9") if k % 2 == 0 else Color("#cdc1ab"))
+				_static_box("fence", mid + Vector3(0, 0.1, 0), Vector3(2.1, 1.1, 0.42), yaw)
+				if hr.randf() < 0.5:
+					var s := hr.randf_range(0.6, 0.95)
+					batcher.add("bush", Transform3D(Basis(Vector3.UP, hr.randf() * TAU).scaled(Vector3(s, s * 0.8, s)), mid + Vector3(hr.randf_range(-0.6, 0.6), -0.1, -0.7)), Mats.pick(hr, Mats.FLOWER_COLORS) if hr.randf() < 0.55 else Mats.pick(hr, GREENS))
+			if k % 14 == 7:
+				var lp := Vector3(x, _ground(x, za + 2.7), za + 2.7)
+				if absf(x - 40.0) > 4.0 and not _blocks_route(lp, lp.y + 5.5, 0.4):
+					batcher.add("lamp", Transform3D(Basis(), lp))
+					_lamp_collider(lp)
+			x = x2
+			k += 1
+	add_child(lane.build_instance("HillLane", true))
 
 
 func _h_trees() -> void:
@@ -731,6 +844,23 @@ func _h_life() -> void:
 		var birds := BIRDS_SCENE.instantiate()
 		birds.position = p
 		add_child(birds)
+	# People strolling along the promenade and the lanes.
+	var shirts := ["#c8423b", "#2f6f8f", "#e0a43a", "#5f9a45", "#8a5aa8", "#f2e6cf"]
+	var walks := [[-38.0, -31.0, 9.0], [-22.0, -4.0, 10.5], [4.0, 20.0, 9.5], [33.0, 40.0, 10.0], [-70.0, -52.0, 25.6], [-14.0, 6.0, 25.6], [-40.0, -24.0, 49.6]]
+	for i in walks.size():
+		var w: Array = walks[i]
+		var a := Vector3(w[0], 0, shore(w[0]) + w[2])
+		var c := Vector3(w[1], 0, shore(w[1]) + w[2])
+		a.y = _ground(a.x, a.z) + 0.05
+		c.y = _ground(c.x, c.z) + 0.05
+		if _blocks_route(a, a.y + 2.0, 0.6) or _blocks_route(c, c.y + 2.0, 0.6) or _blocks_route((a + c) * 0.5, maxf(a.y, c.y) + 2.0, 0.6):
+			continue
+		var walker: Node3D = PEDESTRIAN_SCENE.instantiate()
+		walker.set("point_a", a)
+		walker.set("point_b", c)
+		walker.set("shirt_color", Color(shirts[i % shirts.size()]))
+		walker.set("phase", fposmod(i * 0.377, 1.0))
+		add_child(walker)
 	var air := AIR_SCENE.instantiate()
 	add_child(air)
 

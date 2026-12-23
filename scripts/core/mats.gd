@@ -123,6 +123,18 @@ static func get_mat(kind: String) -> Material:
 			m = wp
 		"paper_plane":
 			m = paper_plane_material(TexGen.get_tex("paper"))
+		"sail":
+			# Sailcloth: fades away right in front of the camera, so a sail never hides the plane.
+			var sc := _plain(0.95)
+			sc.cull_mode = BaseMaterial3D.CULL_DISABLED
+			sc.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+			sc.distance_fade_min_distance = 2.5
+			sc.distance_fade_max_distance = 7.0
+			m = sc
+		"sea":
+			var se := ShaderMaterial.new()
+			se.shader = load("res://shaders/sea.gdshader")
+			m = se
 		"water":
 			var sm := ShaderMaterial.new()
 			sm.shader = load("res://shaders/water.gdshader")

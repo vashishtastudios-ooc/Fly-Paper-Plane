@@ -1937,9 +1937,9 @@ func set_time_of_day(mode: String) -> void:
 	var pane := Mats.get_mat("window_pane") as StandardMaterial3D
 	pane.emission_energy_multiplier = 3.2 if dusk else 0.45
 	(Mats.get_mat("shopfront") as StandardMaterial3D).emission_energy_multiplier = 2.6 if dusk else 0.4
-	var water := Mats.get_mat("water") as ShaderMaterial
-	water.set_shader_parameter("sky_color", Color(0.78, 0.5, 0.52) if dusk else Color(0.96, 0.82, 0.68))
-	water.set_shader_parameter("deep_color", Color(0.12, 0.22, 0.33) if dusk else Color(0.24, 0.47, 0.55))
+	for water: ShaderMaterial in [Mats.get_mat("water"), Mats.get_mat("sea")]:
+		water.set_shader_parameter("sky_color", Color(0.78, 0.5, 0.52) if dusk else Color(0.96, 0.82, 0.68))
+		water.set_shader_parameter("deep_color", Color(0.12, 0.22, 0.33) if dusk else Color(0.24, 0.47, 0.55))
 	_update_sun_uniforms()
 	for c in _clouds:
 		var m := (c.mesh as QuadMesh).material as StandardMaterial3D
@@ -2089,9 +2089,9 @@ func _on_quality(q: int) -> void:
 
 func _update_sun_uniforms() -> void:
 	var dusk := time_of_day == "dusk"
-	var water := Mats.get_mat("water") as ShaderMaterial
-	water.set_shader_parameter("sun_dir", _to_sun())
-	water.set_shader_parameter("sun_color", Color(1.0, 0.6, 0.38) if dusk else Color(1.0, 0.86, 0.62))
+	for water: ShaderMaterial in [Mats.get_mat("water"), Mats.get_mat("sea")]:
+		water.set_shader_parameter("sun_dir", _to_sun())
+		water.set_shader_parameter("sun_color", Color(1.0, 0.6, 0.38) if dusk else Color(1.0, 0.86, 0.62))
 	if _sun_glow:
 		var gm := (_sun_glow.mesh as QuadMesh).material as StandardMaterial3D
 		gm.albedo_color = Color(1.0, 0.55, 0.32, 0.55) if dusk else Color(1.0, 0.78, 0.5, 0.42)
