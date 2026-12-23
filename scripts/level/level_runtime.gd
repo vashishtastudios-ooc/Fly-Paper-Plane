@@ -50,6 +50,7 @@ var _content: Node3D
 var _dots: MultiMeshInstance3D
 var _arrow: Node3D
 var _marker: MeshInstance3D
+var _arrow_on := false
 var _marker_mat: StandardMaterial3D
 var _arrow_mat: StandardMaterial3D
 
@@ -459,7 +460,11 @@ func update_guides(plane: PaperPlane) -> void:
 	var tgt: Vector3 = current_target().position
 	var flat := Vector3(-sin(plane.state.yaw), 0, -cos(plane.state.yaw))
 	var ap := p + flat * ARROW_AHEAD + Vector3.UP * ARROW_UP
-	_arrow.visible = p.distance_to(tgt) > 5.0
+	# The ring is its own marker while it is ahead in view: the arrow only helps when it isn't.
+	var to_tgt := (tgt - p).normalized()
+	var off := 1.0 - plane.velocity().normalized().dot(to_tgt)
+	_arrow_on = off > (0.06 if _arrow_on else 0.12) and p.distance_to(tgt) > 5.0
+	_arrow.visible = _arrow_on
 	if _arrow.visible:
 		_arrow.global_position = ap
 		if ap.distance_to(tgt) > 0.01:

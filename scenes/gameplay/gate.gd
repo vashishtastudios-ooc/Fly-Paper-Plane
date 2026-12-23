@@ -36,7 +36,7 @@ static func _mats() -> void:
 	_future_mat = StandardMaterial3D.new()
 	_future_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_future_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_future_mat.albedo_color = Color(UIKit.PATH, 0.4)
+	_future_mat.albedo_color = Color(UIKit.PATH, 0.3)
 	# Bonus rings are violet so they never look like the main route's pink rings.
 	_gold_mat = _next_mat.duplicate()
 	_gold_mat.set_shader_parameter("main_color", Color("#a184ff"))

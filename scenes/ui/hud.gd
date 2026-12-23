@@ -28,6 +28,11 @@ var _vario: PaperVario
 var _banner: Label
 var _banner_tween: Tween
 var _banner_queue: Array = []
+## Flying tips: a small note low on the screen, out of the way of where the plane is heading.
+var _tip_tag: PaperTag
+var _tip_label: Label
+var _tip_tween: Tween
+var _tip_queue: Array = []
 var _floaters: Array = []
 var _float_root: Control
 var _edge: UIWidgets.EdgeArrow
@@ -155,6 +160,14 @@ func _ready() -> void:
 	_banner.modulate.a = 0.0
 	_root.add_child(_banner)
 
+	_tip_tag = PaperTag.new()
+	_tip_tag.seed_value = 29
+	_tip_label = UIKit.label("", UIKit.display_font(), 25, INK)
+	_tip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tip_tag.add_child(_tip_label)
+	_tip_tag.modulate.a = 0.0
+	_root.add_child(_tip_tag)
+
 	_float_root = Control.new()
 	_float_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_float_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -190,8 +203,7 @@ func _layout() -> void:
 	_vario.position = Vector2(m.x + 10, s.y * 0.5 - _vario.custom_minimum_size.y * 0.5)
 	_vario.size = _vario.custom_minimum_size
 	_banner.size = Vector2(s.x - 80.0, 80)
-	_banner.position = Vector2(40.0, s.y * (0.24 if portrait else 0.22))
-	_banner.add_theme_font_size_override("font_size", 46 if portrait else 56)
+	_place_tip()
 
 
 func reset() -> void:
@@ -202,6 +214,10 @@ func reset() -> void:
 	if _banner_tween:
 		_banner_tween.kill()
 	_banner.modulate.a = 0.0
+	_tip_queue.clear()
+	if _tip_tween:
+		_tip_tween.kill()
+	_tip_tag.modulate.a = 0.0
 	_edge.visible = false
 	_fx.clear()
 	_fly.clear()
@@ -250,7 +266,10 @@ func update_flight(plane: PaperPlane, level: LevelRuntime, cam: Camera3D, time: 
 		var to := Vector2(tpos.x - p.x, tpos.z - p.z).normalized()
 		_heading.set_angle(atan2(to.dot(right), to.dot(fwd)))
 		_layout_target_pill()
-		_update_edge_arrow(cam, tpos)
+		if plane.mode == PaperPlane.Mode.FLYING:
+			_update_edge_arrow(cam, tpos)
+		else:
+			_edge.visible = false
 	_danger.text = level.danger_text()
 	_danger.visible = _danger.text != ""
 	if _danger.visible:
@@ -329,13 +348,13 @@ func collect(world_pos: Vector3, cam: Camera3D, kind: String, points: int, color
 	match kind:
 		"ring":
 			_fly.add({"kind": "ring", "from": from, "target": _ring_icon if _ring_icon.visible else _target_pill,
-				"color": UIKit.PATH, "size": 18.0, "arrive": func():
+				"color": UIKit.PATH, "size": 10.0, "dur": 0.55, "arrive": func():
 					_bump(_target_pill, 1.08)
 					_bump(_ring_icon, 1.45)})
 		"star":
 			_stars_flying += 1
 			var star_tag := _stars.get_parent() as Control
-			_fly.add({"kind": "star", "from": from, "target": star_tag, "color": UIKit.GOLD, "size": 26.0, "dur": 0.75,
+			_fly.add({"kind": "star", "from": from, "target": star_tag, "color": UIKit.GOLD, "size": 17.0, "dur": 0.65,
 				"arrive": func():
 					_stars_flying = maxi(0, _stars_flying - 1)
 					_bump(star_tag, 1.25)})
@@ -359,10 +378,10 @@ func collect(world_pos: Vector3, cam: Camera3D, kind: String, points: int, color
 		float_text(world_pos, label, color if kind == "bonus" else UIKit.GOLD)
 		return
 	var big := kind == "bonus"
-	# The points start just below a ring and above a star, so the two don't sit on each other.
-	var dy := {"ring": 30.0, "star": -38.0}.get(kind, 0.0) as float
-	_fly.add({"kind": "text", "text": label, "from": from + Vector2(0, dy),
-		"target": _score_tag, "color": color if big else UIKit.GOLD, "size": 44.0 if big else 34.0,
+	# The points start off to the side of a ring or a star, never on top of what's coming next.
+	var off: Vector2 = {"ring": Vector2(78, 26), "star": Vector2(64, -30)}.get(kind, Vector2.ZERO)
+	_fly.add({"kind": "text", "text": label, "from": from + off,
+		"target": _score_tag, "color": color if big else UIKit.GOLD, "size": 38.0 if big else 22.0, "dur": 0.55,
 		"delay": 0.08 if kind in ["ring", "star"] else 0.0, "arrive": func(): _add_points(points)})
 
 
@@ -441,8 +460,18 @@ func banner(text: String, color := Color.WHITE, duration := 1.6) -> void:
 		return
 	_banner.text = text
 	_banner.add_theme_color_override("font_color", color)
-	# Long tips use a smaller size so they fit on one or two lines.
-	var base := 46 if Settings.portrait else 56
+	# In the air: small and high, above where the plane is heading. After a landing or a crash
+	# it can be big.
+	var flying := Game.state == Game.State.FLYING
+	var s := Settings.viewport_size()
+	var under := _target_pill.position.y + _target_pill.size.y
+	if _score_tag.visible and Settings.portrait:
+		under = maxf(under, _score_tag.position.y + _score_tag.size.y)
+	if _danger.visible:
+		under = maxf(under, _danger.position.y + 44.0)
+	_banner.position.y = under + 4.0 if flying else s.y * (0.24 if Settings.portrait else 0.22)
+	_banner.size.y = 0.0
+	var base := (36 if Settings.portrait else 40) if flying else (46 if Settings.portrait else 56)
 	_banner.add_theme_font_size_override("font_size", base if text.length() <= 26 else int(base * 0.68))
 	_banner.modulate.a = 0.0
 	_banner.scale = Vector2(0.9, 0.9)
@@ -462,6 +491,51 @@ func banner_now(text: String, color := Color.WHITE, duration := 1.6) -> void:
 	if _banner_tween:
 		_banner_tween.kill()
 	banner(text, color, duration)
+
+
+## A flying tip on a small paper note near the bottom of the screen.
+func tip(text: String, duration := 3.0) -> void:
+	if _tip_tween and _tip_tween.is_running():
+		if _tip_label.text != text and _tip_queue.size() < 2:
+			_tip_queue.append([text, duration])
+		return
+	_tip_label.text = text
+	_place_tip()
+	_tip_tag.modulate.a = 0.0
+	var y := _tip_tag.position.y
+	_tip_tag.position.y = y + 18.0
+	_tip_tween = create_tween()
+	_tip_tween.set_parallel(true)
+	_tip_tween.tween_property(_tip_tag, "modulate:a", 1.0, 0.2)
+	_tip_tween.tween_property(_tip_tag, "position:y", y, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_tip_tween.chain().tween_interval(duration)
+	_tip_tween.chain().tween_property(_tip_tag, "modulate:a", 0.0, 0.3)
+	_tip_tween.chain().tween_callback(func():
+		if not _tip_queue.is_empty():
+			var t: Array = _tip_queue.pop_front()
+			tip.call_deferred(t[0], t[1]))
+
+
+## Shows a tip straight away, dropping whatever tip is showing or waiting.
+func tip_now(text: String, duration := 3.0) -> void:
+	_tip_queue.clear()
+	if _tip_tween:
+		_tip_tween.kill()
+	tip(text, duration)
+
+
+## Bottom middle; above the thumbs on an upright phone. Long tips wrap onto two lines.
+func _place_tip() -> void:
+	var s := Settings.viewport_size()
+	var m := Settings.safe_margins()
+	var room := s.x - m.x - m.z - (40.0 if Settings.portrait else 360.0)
+	var font := _tip_label.get_theme_font("font")
+	var w := font.get_string_size(_tip_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
+	_tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > room else TextServer.AUTOWRAP_OFF
+	_tip_label.custom_minimum_size = Vector2(room if w > room else 0.0, 72.0 if w > room else 0.0)
+	_tip_tag.reset_size()
+	var sz := _tip_tag.get_combined_minimum_size()
+	_tip_tag.position = Vector2((s.x - sz.x) * 0.5, s.y * 0.74 - sz.y if Settings.portrait else s.y - m.w - 22.0 - sz.y)
 
 
 func _next_banner() -> void:
@@ -708,7 +782,7 @@ class FxLayer extends Control:
 		_step_streaks(delta)
 		for i in range(_pops.size() - 1, -1, -1):
 			_pops[i].t += delta
-			if _pops[i].t > 0.45:
+			if _pops[i].t > 0.32:
 				_pops.remove_at(i)
 		var h := size.y
 		for i in range(_confetti.size() - 1, -1, -1):
@@ -726,10 +800,9 @@ class FxLayer extends Control:
 	func _draw() -> void:
 		_draw_streaks()
 		for p in _pops:
-			var t: float = p.t / 0.45
-			var r: float = lerpf(18.0, 110.0 if p.big else 70.0, 1.0 - pow(1.0 - t, 3.0))
-			draw_arc(p.at, r, 0, TAU, 40, Color(p.col, (1.0 - t) * 0.9), lerpf(7.0, 1.5, t), true)
-			draw_arc(p.at, r * 0.62, 0, TAU, 32, Color(1, 1, 1, (1.0 - t) * 0.6), lerpf(4.0, 1.0, t), true)
+			var t: float = p.t / 0.32
+			var r: float = lerpf(18.0, 92.0 if p.big else 62.0, 1.0 - pow(1.0 - t, 3.0))
+			draw_arc(p.at, r, 0, TAU, 40, Color(p.col, (1.0 - t) * 0.7), lerpf(5.0, 1.0, t), true)
 		for cf in _confetti:
 			draw_set_transform(cf.p, cf.a, Vector2(1.0, absf(sin(cf.a * 2.0)) * 0.8 + 0.2))
 			draw_rect(Rect2(-cf.s * 0.5, -cf.s * 0.3, cf.s, cf.s * 0.6), cf.col)

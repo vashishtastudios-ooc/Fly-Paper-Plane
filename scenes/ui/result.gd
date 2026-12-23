@@ -179,6 +179,7 @@ func show_crash(message: String, stars: int, stars_total: int, time: float, kind
 	_row("Time in the air", "%.1f s" % time)
 	_best.text = ""
 	_next.visible = false
+	_retry_big.text = "Fly again" if Settings.touch_ui else "Fly again  (%s)" % Settings.key_label("retry")
 	_open()
 	_retry_big.grab_focus()
 

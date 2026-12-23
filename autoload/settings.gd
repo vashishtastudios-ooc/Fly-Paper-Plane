@@ -50,9 +50,9 @@ var vsync := true
 var fps_limit := 0
 ## Keys players can change: the first key of each action (the arrow keys stay as a second choice).
 const REBINDABLE := [["turn_left", "Turn left"], ["turn_right", "Turn right"], ["climb", "Climb"], ["dive", "Dive"],
-	["gust", "Gust"], ["roll_left", "Roll / sharp turn left"], ["roll_right", "Roll / sharp turn right"]]
+	["gust", "Gust"], ["roll_left", "Roll / sharp turn left"], ["roll_right", "Roll / sharp turn right"], ["retry", "Fly again"]]
 const DEFAULT_KEYS := {"turn_left": KEY_A, "turn_right": KEY_D, "climb": KEY_W, "dive": KEY_S, "gust": KEY_SPACE,
-	"roll_left": KEY_Q, "roll_right": KEY_E}
+	"roll_left": KEY_Q, "roll_right": KEY_E, "retry": KEY_R}
 ## Changed keys: action -> physical keycode.
 var key_binds := {}
 const WINDOW_SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]
@@ -454,6 +454,7 @@ func _register_inputs() -> void:
 	_action("roll_right", [KEY_E], [JOY_BUTTON_RIGHT_SHOULDER], [])
 	_action("throw", [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE], [JOY_BUTTON_A], [])
 	_action("pause", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START], [])
+	_action("retry", [KEY_R], [JOY_BUTTON_Y], [])
 	_action("photo", [KEY_F2], [JOY_BUTTON_BACK], [])
 
 

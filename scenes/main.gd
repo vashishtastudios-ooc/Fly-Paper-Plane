@@ -30,6 +30,12 @@ var _slow_cooldown := 0.0
 var _last_stall_banner := -100000
 var _lessons: FlyingLessons
 var _respawn_timer := -1.0
+## Fast retry: how long the key has been held in the air (a tap there is too easy to do by
+## accident, next to the roll key), and seconds since the flight ended.
+const RETRY_HOLD := 0.35
+var _retry_hold := 0.0
+var _ended_for := 0.0
+var _starting := false
 var collision_debug: CollisionDebug
 ## Rings flown through in a row (a missed ring starts it again), and the misses already counted.
 var _streak := 0
@@ -264,7 +270,7 @@ func _wire() -> void:
 	plane.rising_air.connect(func(): hud.banner("Rising air! Wheee", UIKit.AIR, 1.2))
 	plane.wind_entered.connect(func():
 		var gust: String = {"linden": "Whoosh, a draught! Lean into it", "snow": "Mountain wind! Lean into it"}.get(Game.level().map, "Sea breeze! Lean into it")
-		hud.banner(gust, Color.WHITE, 1.4))
+		hud.tip(gust, 1.6))
 	plane.half_roll_done.connect(func(): hud.collect(plane.state.pos, cam, "roll", 50))
 	plane.landed.connect(_on_landed)
 	plane.skipped.connect(func(): hud.banner("Skip! Like a pebble", Color("#bfe3ff"), 0.9))
@@ -308,7 +314,7 @@ func _wire() -> void:
 	intro.throw_pressed.connect(throw_plane)
 	intro.flights_pressed.connect(go_menu)
 	result.next_pressed.connect(func(): start_level(Game.next_level() if Game.has_next_level() else Game.current_level))
-	result.retry_pressed.connect(func(): start_level(Game.current_level))
+	result.retry_pressed.connect(quick_retry)
 	result.flights_pressed.connect(go_menu)
 	pause_ui.resume_pressed.connect(resume_game)
 	pause_ui.restart_pressed.connect(func():
@@ -316,7 +322,7 @@ func _wire() -> void:
 		if free_flight:
 			start_free_flight(_free_map)
 		else:
-			start_level(Game.current_level))
+			start_level(Game.current_level, not Game.in_lessons()))
 	pause_ui.flights_pressed.connect(func():
 		resume_game()
 		go_menu())
@@ -376,12 +382,14 @@ func go_menu() -> void:
 	Audio.play_music("menu")
 
 
-func start_level(index: int) -> void:
-	if not Game.is_unlocked(index):
+## `quick`: a retry. No flight card: the kid throws again straight away.
+func start_level(index: int, quick := false) -> void:
+	if not Game.is_unlocked(index) or _starting:
 		return
+	_starting = true
 	get_tree().paused = false
 	Engine.time_scale = 1.0
-	await _fade(1.0, 0.15)
+	await _fade(1.0, 0.08 if quick else 0.15)
 	_streak = 0
 	_misses_seen = 0
 	_end_timer = -1.0
@@ -428,12 +436,24 @@ func start_level(index: int) -> void:
 	pause_ui.close()
 	hud.visible = false
 	touch.close()
-	intro.open(index, data)
+	if not quick:
+		intro.open(index, data)
 	if collision_debug and collision_debug.visible:
 		collision_debug.rebuild.call_deferred()
 	Audio.set_wind(0.0, false)
 	Game.set_state(Game.State.INTRO)
-	_fade(0.0, 0.35)
+	_starting = false
+	_fade(0.0, 0.18 if quick else 0.35)
+	if quick:
+		throw_plane()
+
+
+## Straight back into the air on the same flight.
+func quick_retry() -> void:
+	if free_flight or Game.in_lessons() or not Game.state in [Game.State.FLYING, Game.State.CRASHED, Game.State.LANDED, Game.State.RESULT]:
+		return
+	_retry_hold = 0.0
+	start_level(Game.current_level, true)
 
 
 ## Free flight over map `map_id`: no rings, stars, timer or landing spot, all of the map's rising
@@ -825,7 +845,14 @@ func _show_result() -> void:
 	_pending_achievements = []
 
 
+## Another sheet (the Hangar, Settings...) is open on top of the result card.
+func _over_result() -> bool:
+	return hangar.visible or settings_menu.visible or credits.visible or pilot_log.visible or _starting
+
+
 func pause_game() -> void:
+	if _starting:
+		return
 	if Game.state in [Game.State.FLYING, Game.State.THROWING, Game.State.INTRO]:
 		get_tree().paused = true
 		pause_ui.open()
@@ -889,11 +916,19 @@ func _process(delta: float) -> void:
 				ghost.play(plane.flight_time)
 				_flight_hints(delta)
 			hud.update_flight(plane, level, cam, plane.flight_time, delta)
+			_ended_for = 0.0
+			_retry_hold = _retry_hold + delta if Input.is_action_pressed("retry") else 0.0
+			if _retry_hold > RETRY_HOLD:
+				quick_retry()
 			if not free_flight:
 				level.update_guides(plane)
 			Audio.set_wind(plane.state.v, true)
 		Game.State.LANDED, Game.State.CRASHED:
 			hud.update_flight(plane, level, cam, plane.flight_time, delta)
+			var before_hint := _ended_for
+			_ended_for += delta
+			if Game.state == Game.State.CRASHED and before_hint < 0.4 and _ended_for >= 0.4 and _end_timer > 0.0:
+				hud.tip_now("Tap to fly again" if Settings.touch_ui else "Press %s to fly again" % Settings.key_label("retry"), 1.6)
 			if _end_timer > 0.0:
 				_end_timer -= delta
 				if _end_timer <= 0.0:
@@ -913,7 +948,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			pause_game()
 		get_viewport().set_input_as_handled()
 		return
+	if event.is_action_pressed("retry") and not event.is_echo() and Game.state in [Game.State.CRASHED, Game.State.LANDED, Game.State.RESULT] and not _over_result():
+		quick_retry()
+		get_viewport().set_input_as_handled()
+		return
 	match Game.state:
+		Game.State.CRASHED:
+			# A tap (phones), or Space / Enter once a frantic last gust is over, flies again too.
+			var tap := event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and _ended_for > 0.4
+			if tap or (_ended_for > 0.7 and event.is_action_pressed("throw") and not event.is_echo()):
+				quick_retry()
+				get_viewport().set_input_as_handled()
 		Game.State.INTRO:
 			if event.is_action_pressed("throw"):
 				throw_plane()
@@ -1076,7 +1121,7 @@ func _tip(id: String, text: String, duration := 2.6) -> void:
 	if not Settings.show_tips or Game.tips_seen.has(id) or Game.state != Game.State.FLYING:
 		return
 	Game.mark_tip_seen(id)
-	hud.banner(text, Color.WHITE, duration)
+	hud.tip(text, duration + 0.8)
 
 
 var _aq_time := 0.0
