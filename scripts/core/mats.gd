@@ -139,6 +139,9 @@ static func get_mat(kind: String) -> Material:
 			var sm := ShaderMaterial.new()
 			sm.shader = load("res://shaders/water.gdshader")
 			m = sm
+		_ when kind.begins_with("wall_"):
+			# Wallpaper (see WallPaper), 1.3 m to a repeat.
+			m = _tex(kind, 0.78, 0.92)
 		_:
 			m = _plain(0.8)
 	_cache[kind] = m

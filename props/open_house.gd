@@ -49,6 +49,7 @@ var hw := 5.5
 var hd := 5.0
 var _rng := RandomNumberGenerator.new()
 var _built := false
+var _pictures := 0
 ## Interior lights: [position, color, energy, range].
 var _lights: Array = []
 ## The outer windows, for the sunbeams (see WindowBeams): {center, size, normal, floor, reach}
@@ -103,6 +104,204 @@ func _layout(b: MeshBuilder) -> void:
 		"playroom": _playroom(b)
 		"music_room": _music_room(b)
 		_: _bedroom(b)
+	_gallery(b)
+
+
+# --- Wallpaper, panelling, curtains and pictures ----------------------------------------------
+
+## Colour of the curtains (and other cloth) in each house.
+const CURTAINS := {"attic": "#e8546a", "bedroom": "#f2a33a", "stairwell": "#c8423b", "cottage": "#3f8f6d",
+	"library": "#8a2f45", "stair_up": "#5a6fc0", "den": "#d9764a", "playroom": "#6fb4e8", "music_room": "#7c4f9e"}
+
+
+## The paper on a wall painted `col`: each room has its own pattern.
+func _paper_kind(col: Color) -> String:
+	match layout:
+		"attic": return "wall_star"
+		"bedroom": return "wall_star" if col.b > col.r else "wall_stripe"
+		"stairwell": return "wall_diamond" if col.r > col.g else "wall_leaf"
+		"cottage": return "wall_check" if col.g > 0.9 else "wall_flower"
+		"library": return "wall_stripe"
+		"stair_up": return "wall_flower"
+		"den": return "wall_leaf"
+		"playroom": return "wall_dots"
+		"music_room": return "wall_diamond"
+	return ""
+
+
+## Papers one flat piece of wall (corners in any order round it, seen from `normal`). The pattern
+## runs on across neighbouring pieces, as it is laid out by position rather than per piece.
+func _papered(b: MeshBuilder, pts: Array, normal: Vector3, col: Color) -> void:
+	var kind := _paper_kind(col)
+	if kind == "":
+		return
+	var tint := Color.from_hsv(col.h, minf(col.s * 1.9, 0.5), minf(col.v * 1.02, 1.0))
+	var u := Vector3.UP.cross(normal)
+	var arr := PackedVector3Array(pts)
+	if (arr[1] - arr[0]).cross(arr[2] - arr[0]).dot(normal) < 0.0:
+		arr.reverse()
+	var uvs := PackedVector2Array()
+	for p in arr:
+		uvs.append(Vector2(p.dot(u), -p.y))
+	for i in range(1, arr.size() - 1):
+		b.tri(_m(kind), arr[0] + normal * 0.004, arr[i] + normal * 0.004, arr[i + 1] + normal * 0.004, tint, uvs[0], uvs[i], uvs[i + 1])
+
+
+## White panelling along the foot of a wall across the house, round its doors and windows.
+func _panel_x(b: MeshBuilder, x0: float, x1: float, z: float, normal_z: float, floor_y: float, holes: Array) -> void:
+	var h := _panel_height()
+	if h <= 0.0:
+		return
+	var solid := _m("solid")
+	var cream := Color("#fbf5e6")
+	for r in _rects(x0, x1, floor_y, floor_y + h, holes.filter(func(o: Dictionary) -> bool: return o.y0 < floor_y + h and o.y1 > floor_y)):
+		var z0 := minf(z, z + normal_z * 0.025)
+		var z1 := maxf(z, z + normal_z * 0.025)
+		b.box_mm(solid, Vector3(r[0], r[2], z0), Vector3(r[1], r[3], z1), cream)
+		if r[2] <= floor_y + 0.01:
+			b.box_mm(solid, Vector3(r[0], floor_y, minf(z, z + normal_z * 0.05)), Vector3(r[1], floor_y + 0.13, maxf(z, z + normal_z * 0.05)), Color("#efe6d2"))
+		if r[3] >= floor_y + h - 0.01 and h > 0.3:
+			b.box_mm(solid, Vector3(r[0], floor_y + h - 0.03, minf(z, z + normal_z * 0.06)), Vector3(r[1], floor_y + h + 0.03, maxf(z, z + normal_z * 0.06)), Color("#efe6d2"))
+			var n := maxi(1, int((r[1] - r[0]) / 0.7))
+			for k in n:
+				var a: float = lerpf(r[0], r[1], float(k) / n) + 0.08
+				var c: float = lerpf(r[0], r[1], float(k + 1) / n) - 0.08
+				if c - a > 0.15 and r[2] <= floor_y + 0.01:
+					b.box_mm(solid, Vector3(a, floor_y + 0.22, minf(z, z + normal_z * 0.034)), Vector3(c, floor_y + h - 0.12, maxf(z, z + normal_z * 0.034)), Color("#f1e8d5"))
+
+
+## The same along both side walls.
+func _panel_side(b: MeshBuilder, z0: float, z1: float, floor_y: float) -> void:
+	var h := _panel_height()
+	if h <= 0.0:
+		return
+	var solid := _m("solid")
+	for s in [-1.0, 1.0]:
+		var x: float = s * (hw - T - 0.02)
+		var strip := func(d: float, y0: float, y1: float, za: float, zb: float, col: Color) -> void:
+			b.box_mm(solid, Vector3(minf(x, x - s * d), y0, za), Vector3(maxf(x, x - s * d), y1, zb), col)
+		strip.call(0.025, floor_y, floor_y + h, z0, z1, Color("#fbf5e6"))
+		strip.call(0.05, floor_y, floor_y + 0.13, z0, z1, Color("#efe6d2"))
+		if h > 0.3:
+			strip.call(0.06, floor_y + h - 0.03, floor_y + h + 0.03, z0, z1, Color("#efe6d2"))
+			var n := maxi(1, int((z1 - z0) / 0.7))
+			for k in n:
+				strip.call(0.034, floor_y + 0.22, floor_y + h - 0.12, lerpf(z0, z1, float(k) / n) + 0.08, lerpf(z0, z1, float(k + 1) / n) - 0.08, Color("#f1e8d5"))
+
+
+## 0 = none, low = just a skirting board.
+func _panel_height() -> float:
+	match layout:
+		"garage", "greenhouse": return 0.0
+		"attic", "playroom", "bedroom": return 0.14
+	return 0.85
+
+
+## Where an upstairs landing begins (z), for the houses with a double-height hall.
+func _landing_z() -> float:
+	return {"stairwell": 0.5, "stair_up": 2.5}.get(layout, INF)
+
+
+## A pair of curtains inside an outer window or door, tied to its sides so the way through stays
+## clear. `room` is the free wall on each side (left, right along x).
+func _curtains(b: MeshBuilder, h: Dictionary, z_in: float, into: float, floor_y: float, room: Vector2) -> void:
+	if not CURTAINS.has(layout) or h.kind == "door":
+		return
+	var col := Color(CURTAINS[layout])
+	var bottom: float = h.y0 - 0.28
+	if h.y0 - floor_y < 0.75:
+		bottom = floor_y + 0.04
+	var top: float = h.y1 + 0.2
+	var left := clampf(room.x * 0.5 - 0.02, 0.0, 0.42)
+	var right := clampf(room.y * 0.5 - 0.02, 0.0, 0.42)
+	var cloth := _m("cloth")
+	b.box_mm(_m("metal"), Vector3(h.x0 - left - 0.04, top - 0.02, minf(z_in + into * 0.09, z_in + into * 0.12)), Vector3(h.x1 + right + 0.04, top + 0.015, maxf(z_in + into * 0.09, z_in + into * 0.12)), Color("#c9a24a"))
+	for side in [[h.x0 - left, left], [h.x1, right]]:
+		var w: float = side[1]
+		if w < 0.12:
+			continue
+		var n := maxi(3, int(w / 0.07))
+		for k in n:
+			var xa: float = side[0] + w * k / n
+			var d := 0.07 if k % 2 == 0 else 0.1
+			b.box_mm(cloth, Vector3(xa, bottom, minf(z_in + into * d, z_in + into * (d + 0.03))), Vector3(xa + w / n + 0.004, top, maxf(z_in + into * d, z_in + into * (d + 0.03))), col if k % 2 == 0 else col.darkened(0.12))
+		var tie := bottom + (top - bottom) * 0.42
+		b.box_mm(cloth, Vector3(side[0] - 0.01, tie, minf(z_in + into * 0.06, z_in + into * 0.145)), Vector3(side[0] + w + 0.01, tie + 0.07, maxf(z_in + into * 0.06, z_in + into * 0.145)), Color("#f2d58f"))
+
+
+## Free wall on each side of a hole before the next one (or the end of the wall).
+func _room_beside(h: Dictionary, holes: Array, x0: float, x1: float) -> Vector2:
+	var l: float = h.x0 - x0
+	var r: float = x1 - h.x1
+	for o: Dictionary in holes:
+		if o == h or o.y1 < h.y0 - 0.3 or o.y0 > h.y1 + 0.3:
+			continue
+		if o.x1 <= h.x0:
+			l = minf(l, h.x0 - o.x1)
+		elif o.x0 >= h.x1:
+			r = minf(r, o.x0 - h.x1)
+	return Vector2(l, r)
+
+
+## More pictures on the bare walls, and bunting round the playroom.
+func _gallery(b: MeshBuilder) -> void:
+	var w := hw - T - 0.03
+	var L := Vector3.RIGHT
+	var R := Vector3.LEFT
+	match layout:
+		"bedroom":
+			_picture(b, Vector3(2.0, 5.3, 0.11), Vector3.BACK, Vector2(1.0, 0.75), Color("#a9c9db"))
+			_picture(b, Vector3(3.6, 5.2, 0.11), Vector3.BACK, Vector2(0.7, 0.9), Color("#f2d58f"))
+			_picture(b, Vector3(-4.3, 5.4, 0.11), Vector3.BACK, Vector2(0.6, 0.6), Color("#b9d6a8"))
+			_picture(b, Vector3(2.4, 5.3, -0.11), Vector3.FORWARD, Vector2(1.2, 0.8), Color("#e9b7a1"))
+			_picture(b, Vector3(w, 5.3, -3.0), R, Vector2(0.7, 0.9), Color("#a9c9db"))
+		"stairwell":
+			for d in [[-1.0, -2.4, 5.2, 1.3, 0.9], [-1.0, -4.6, 5.3, 0.8, 1.0], [1.0, -1.6, 5.4, 1.2, 0.9], [1.0, -3.6, 5.2, 0.8, 1.0], [1.0, -5.3, 5.3, 0.9, 0.7], [-1.0, -5.2, 2.2, 0.7, 0.9]]:
+				_picture(b, Vector3(d[0] * w, d[2], d[1]), L if d[0] < 0.0 else R, Vector2(d[3], d[4]), Color("#a9c9db"))
+		"cottage":
+			_picture(b, Vector3(2.9, 2.3, 0.61), Vector3.BACK, Vector2(0.9, 0.7), Color("#f2d58f"))
+			_picture(b, Vector3(-2.5, 2.3, 0.61), Vector3.BACK, Vector2(0.7, 0.8), Color("#a9c9db"))
+			_picture(b, Vector3(w, 2.4, -4.6), R, Vector2(0.8, 0.6), Color("#a9c9db"))
+			_picture(b, Vector3(w, 2.4, -1.0), R, Vector2(0.9, 0.7), Color("#b9d6a8"))
+			# Blue plates between the kitchen pictures.
+			for k in 3:
+				var pc := Vector3(4.0, 1.75 + k * 0.5, 0.62)
+				b.cylinder(_m("solid"), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), pc), 0.2, 0.2, 0.03, 20, Color("#fbf8f0"))
+				b.cylinder(_m("solid"), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), pc + Vector3(0, 0, 0.004)), 0.14, 0.14, 0.03, 20, Color("#5e8fd0"))
+				b.cylinder(_m("solid"), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), pc + Vector3(0, 0, 0.008)), 0.09, 0.09, 0.03, 20, Color("#fbf8f0"))
+		"library":
+			for s in [-1.0, 1.0]:
+				for z in [-2.7, 2.6]:
+					_picture(b, Vector3(s * w, 5.35, z), L if s < 0.0 else R, Vector2(1.7, 1.15), Color("#a9c9db"))
+				_picture(b, Vector3(s * w, 4.9, 0.0), L if s < 0.0 else R, Vector2(0.85, 1.1), Color("#f2d58f"))
+			_picture(b, Vector3(-w, 2.9, 0.0), L, Vector2(0.8, 1.0), Color("#b9d6a8"))
+		"stair_up":
+			for d in [[1.0, -4.6, 2.3, 0.9, 0.7], [1.0, -1.6, 2.3, 1.2, 0.85], [1.0, 1.0, 2.3, 0.8, 1.0], [1.0, -3.4, 5.2, 0.8, 1.0], [1.0, -1.2, 5.3, 1.4, 1.0], [1.0, 1.0, 5.2, 0.8, 1.0], [-1.0, 0.4, 5.5, 1.0, 0.75]]:
+				_picture(b, Vector3(d[0] * w, d[2], d[1]), L if d[0] < 0.0 else R, Vector2(d[3], d[4]), Color("#a9c9db"))
+		"den":
+			_picture(b, Vector3(-w, 2.5, -2.8), L, Vector2(1.0, 0.75), Color("#f2d58f"))
+			_picture(b, Vector3(-w, 2.5, -1.0), L, Vector2(0.75, 0.9), Color("#a9c9db"))
+			_picture(b, Vector3(w, 2.4, -3.2), R, Vector2(0.9, 0.7), Color("#b9d6a8"))
+		"music_room":
+			_picture(b, Vector3(w, 2.45, -3.1), R, Vector2(0.75, 0.95), Color("#f2d58f"))
+			_picture(b, Vector3(w, 2.45, 3.9), R, Vector2(0.9, 0.7), Color("#a9c9db"))
+			_picture(b, Vector3(-w, 2.5, 2.6), L, Vector2(1.2, 0.85), Color("#b9d6a8"))
+		"playroom":
+			_picture(b, Vector3(-w, 5.25, 1.4), L, Vector2(0.8, 1.0), Color("#a9c9db"))
+			_picture(b, Vector3(-w, 5.25, -3.0), L, Vector2(0.9, 0.7), Color("#f2d58f"))
+			_picture(b, Vector3(w, 5.3, 0.6), R, Vector2(1.1, 0.8), Color("#a9c9db"))
+			_picture(b, Vector3(w, 5.45, -2.9), R, Vector2(1.0, 0.7), Color("#e9b7a1"))
+			var cols := [Color("#e8546a"), Color("#f2c14e"), Color("#6fb4e8"), Color("#7fd08c"), Color("#c38be8")]
+			for s in [-1.0, 1.0]:
+				var line := PackedVector3Array()
+				for k in 41:
+					line.append(Vector3(s * (w - 0.03), 6.42 - 0.16 * absf(sin(PI * k / 10.0)), lerpf(-hd + T + 0.1, hd - T - 0.1, k / 40.0)))
+				b.tube(_m("rope"), line, 0.008, 3, Color("#fbf8f0"))
+				for k in 40:
+					var a := line[k] + Vector3(0, 0, 0.02)
+					var c := line[k + 1] - Vector3(0, 0, 0.02)
+					var tip := (a + c) * 0.5 - Vector3(0, 0.26, 0)
+					b.tri(_m("cloth"), a, c, tip, cols[k % 5])
 
 
 # --- Floor plans ------------------------------------------------------------------------------
@@ -825,8 +1024,8 @@ func _playroom(b: MeshBuilder) -> void:
 	_furn(b, "wood", Vector3(-4.9, UF, -4.3), Vector3(-3.5, UF + 0.6, -3.3), Color("#2f6f8f"))
 	b.box_mm(solid, Vector3(-4.95, UF + 0.6, -4.35), Vector3(-3.45, UF + 0.66, -3.25), Color("#f2c14e"))
 	# Beanbags and building blocks scattered about.
-	b.sphere(_m("cloth"), Vector3(-3.6, UF + 0.3, 0.6), Vector3(0.55, 0.32, 0.55), 4, 10, Color("#7c4f9e"))
-	b.sphere(_m("cloth"), Vector3(-2.9, UF + 0.3, -1.6), Vector3(0.55, 0.32, 0.55), 4, 10, Color("#e0a13a"))
+	b.sphere(_m("cloth"), Vector3(-3.6, UF + 0.3, 0.6), Vector3(0.55, 0.32, 0.55), 8, 18, Color("#7c4f9e"))
+	b.sphere(_m("cloth"), Vector3(-2.9, UF + 0.3, -1.6), Vector3(0.55, 0.32, 0.55), 8, 18, Color("#e0a13a"))
 	var block_cols := [Color("#e8546a"), Color("#f2c14e"), Color("#6fb4e8"), Color("#7fd08c")]
 	for k in 14:
 		var p := Vector3(_rng.randf_range(-1.6, 1.6), UF + 0.09, _rng.randf_range(-1.6, 1.6))
@@ -998,7 +1197,7 @@ func _music_room(b: MeshBuilder) -> void:
 	var guitar_cols := [Color("#c8423b"), Color("#e0a13a"), Color("#2f6f8f")]
 	for gi in 3:
 		var g := Vector3(-hw + T + 0.08, 1.9, -3.4 + gi * 1.7)
-		b.sphere(wood, g + Vector3(0, -0.25, 0), Vector3(0.05, 0.28, 0.22), 3, 8, guitar_cols[gi])
+		b.sphere(wood, g + Vector3(0, -0.25, 0), Vector3(0.05, 0.28, 0.22), 8, 16, guitar_cols[gi])
 		b.box_mm(wood, g + Vector3(-0.03, 0.0, -0.04), g + Vector3(0.03, 0.55, 0.04), Color("#3a2c24"))
 	_furn(b, "wood", Vector3(3.6, GF, -4.4), Vector3(4.6, GF + 0.7, -3.5), Color("#a87a4f"))
 	b.cylinder(_m("metal"), Transform3D(Basis(Vector3.RIGHT, -0.6), Vector3(4.1, GF + 0.95, -3.85)), 0.28, 0.03, 0.4, 12, Color("#d4a63a"))
@@ -1055,8 +1254,22 @@ func _cross_wall(b: MeshBuilder, z_out: float, facing: float, x0: float, x1: flo
 		b.box_mm(out_mat, Vector3(r[0], r[2], minf(z_out, z_mid)), Vector3(r[1], r[3], maxf(z_out, z_mid)), out_col)
 		b.box_mm(_m("plaster"), Vector3(r[0], r[2], minf(z_mid, z_in)), Vector3(r[1], r[3], maxf(z_mid, z_in)), in_col)
 		add_box("wall", Vector3((r[0] + r[1]) * 0.5, (r[2] + r[3]) * 0.5, (z_out + z_in) * 0.5), Vector3(r[1] - r[0], r[3] - r[2], thick))
+		for side in ([[z_in, -facing, in_col]] if exterior else [[z_in, -facing, in_col], [z_out, facing, out_col]]):
+			var zf: float = side[0]
+			_papered(b, [Vector3(r[0], r[2], zf), Vector3(r[1], r[2], zf), Vector3(r[1], r[3], zf), Vector3(r[0], r[3], zf)], Vector3(0, 0, side[1]), side[2])
+	var floor_y := maxf(y0, GF)
+	var ix0 := maxf(x0, -hw + T)
+	var ix1 := minf(x1, hw - T)
+	_panel_x(b, ix0, ix1, z_in, -facing, floor_y, holes)
+	if not exterior:
+		_panel_x(b, ix0, ix1, z_out, facing, floor_y, holes)
+	elif facing > 0.0 and _landing_z() < INF:
+		_panel_x(b, ix0, ix1, z_in, -facing, UF, holes)
 	for h: Dictionary in holes:
 		_opening(b, h, z_out, facing, thick, exterior)
+		if exterior:
+			var lvl := UF if h.y0 > UF and (facing > 0.0 or y0 >= UF) else floor_y
+			_curtains(b, h, z_in, -facing, lvl, _room_beside(h, holes, ix0, ix1))
 		if exterior and h.kind in ["window", "glass"]:
 			_sun_opening(h, z_out, facing)
 
@@ -1131,6 +1344,11 @@ func _side_plaster(b: MeshBuilder, y0: float, y1: float, z0: float, z1: float, c
 	for s in [-1.0, 1.0]:
 		var xi: float = s * (hw - T)
 		b.box_mm(_m("plaster"), Vector3(minf(xi, xi - s * 0.02), y0, z0), Vector3(maxf(xi, xi - s * 0.02), y1, z1), col)
+		var xf: float = xi - s * 0.02
+		_papered(b, [Vector3(xf, y0, z0), Vector3(xf, y0, z1), Vector3(xf, y1, z1), Vector3(xf, y1, z0)], Vector3(-s, 0, 0), col)
+	_panel_side(b, z0, z1, y0)
+	if _landing_z() < INF:
+		_panel_side(b, _landing_z(), z1, UF)
 
 
 ## A closed lower block (plinth plus siding up to `top`) with its collider.
@@ -1167,7 +1385,13 @@ func _floor(b: MeshBuilder, y: float, z0: float, z1: float, col: Color) -> void:
 
 
 func _ceiling(b: MeshBuilder, y0: float, y1: float, z0: float, z1: float) -> void:
-	b.box_mm(_m("plaster"), Vector3(-hw + T, y0, z0), Vector3(hw - T, y1, z1), Color("#fbf7ee"))
+	b.box_mm(_m("solid"), Vector3(-hw + T, y0, z0), Vector3(hw - T, y1, z1), Color("#fbf7ee"))
+	# A moulding where the walls meet the ceiling.
+	if layout != "garage":
+		for s in [-1.0, 1.0]:
+			b.box_mm(_m("solid"), Vector3(minf(s * (hw - T), s * (hw - T - 0.1)), y0 - 0.1, z0), Vector3(maxf(s * (hw - T), s * (hw - T - 0.1)), y0, z1), Color("#fffaf0"))
+		for z in [z0, z1 - 0.08]:
+			b.box_mm(_m("solid"), Vector3(-hw + T, y0 - 0.1, z), Vector3(hw - T, y0, z + 0.08), Color("#fffaf0"))
 	add_box("ceiling", Vector3(0, (y0 + y1) * 0.5, (z0 + z1) * 0.5), Vector3(width - T * 2.0, y1 - y0, z1 - z0))
 
 
@@ -1232,6 +1456,7 @@ func _gable_piece(b: MeshBuilder, pts: Array, z_out: float, facing: float, in_co
 		inner.reverse()
 	b.poly(_m("paint"), outer, wall_color)
 	b.poly(_m("plaster"), inner, in_col)
+	_papered(b, Array(inner), Vector3(0, 0, -facing), in_col)
 	add_convex("wall", hull)
 
 
@@ -1277,6 +1502,39 @@ func _furn(b: MeshBuilder, mat_kind: String, mn: Vector3, mx: Vector3, col: Colo
 func _rug(b: MeshBuilder, a: Vector2, c: Vector2, y: float, col: Color, border: Color) -> void:
 	b.box_mm(_m("solid"), Vector3(a.x, y, a.y), Vector3(c.x, y + 0.015, c.y), border, 63 - 8)
 	b.box_mm(_m("solid"), Vector3(a.x + 0.12, y, a.y + 0.12), Vector3(c.x - 0.12, y + 0.02, c.y - 0.12), col, 4)
+	# A woven pattern: a thin inner line, a row of diamonds down the middle and fringed ends.
+	var solid := _m("solid")
+	var pale := col.lerp(Color("#fff4dc"), 0.45)
+	var deep := col.darkened(0.28)
+	var flat := func(x0: float, z0: float, x1: float, z1: float, lift: float, cc: Color) -> void:
+		b.box_mm(solid, Vector3(x0, y, z0), Vector3(x1, y + lift, z1), cc, 4)
+	for e in [[a.x + 0.24, a.y + 0.24, c.x - 0.24, a.y + 0.29], [a.x + 0.24, c.y - 0.29, c.x - 0.24, c.y - 0.24],
+			[a.x + 0.24, a.y + 0.24, a.x + 0.29, c.y - 0.24], [c.x - 0.29, a.y + 0.24, c.x - 0.24, c.y - 0.24]]:
+		flat.call(e[0], e[1], e[2], e[3], 0.026, border)
+	var w := c.x - a.x
+	var l := c.y - a.y
+	var along_z := l >= w
+	var short := minf(w, l)
+	var n := maxi(1, int((maxf(w, l) - 0.7) / (short * 0.62)))
+	for k in n:
+		var t := (k + 0.5) / n
+		var m := Vector3(lerpf(a.x, c.x, 0.5 if along_z else t), y, lerpf(a.y + 0.3, c.y - 0.3, t) if along_z else (a.y + c.y) * 0.5)
+		for ring in [[0.27, deep, 0.026], [0.2, pale, 0.031], [0.12, border, 0.036], [0.05, deep, 0.041]]:
+			var q: float = short * ring[0]
+			var hh := Vector3(0, ring[2], 0)
+			b.quad(solid, m + hh + Vector3(-q, 0, 0), m + hh + Vector3(0, 0, q), m + hh + Vector3(q, 0, 0), m + hh + Vector3(0, 0, -q), ring[1])
+	var count := int((w if along_z else l) / 0.09)
+	for k in count:
+		var u := (k + 0.5) / count
+		for side in 2:
+			if along_z:
+				var fx := lerpf(a.x, c.x, u)
+				var fz := a.y - 0.11 if side == 0 else c.y
+				flat.call(fx - 0.018, fz, fx + 0.018, fz + 0.11, 0.008, Color("#fbf3dc"))
+			else:
+				var fz := lerpf(a.y, c.y, u)
+				var fx := a.x - 0.11 if side == 0 else c.x
+				flat.call(fx, fz - 0.018, fx + 0.11, fz + 0.018, 0.008, Color("#fbf3dc"))
 
 
 ## Bed with its head at the max-Z end. mn/mx give the footprint (y = floor).
@@ -1461,8 +1719,76 @@ func _picture(b: MeshBuilder, center: Vector3, normal: Vector3, size: Vector2, c
 	var basis := Basis(Vector3.UP, atan2(normal.x, normal.z))
 	var xf := Transform3D(basis, center)
 	b.box(_m("wood"), xf * Transform3D(Basis(), Vector3(0, 0, 0.015)), Vector3(size.x + 0.1, size.y + 0.1, 0.03), Color("#8a6a52"))
-	b.box(_m("solid"), xf * Transform3D(Basis(), Vector3(0, 0, 0.032)), Vector3(size.x, size.y, 0.01), col)
-	b.box(_m("solid"), xf * Transform3D(Basis(), Vector3(0, -size.y * 0.15, 0.04)), Vector3(size.x * 0.6, size.y * 0.25, 0.005), col.darkened(0.25))
+	b.box(_m("solid"), xf * Transform3D(Basis(), Vector3(0, 0, 0.03)), Vector3(size.x, size.y, 0.01), Color("#fbf6ea"))
+	_painting(b, xf * Transform3D(Basis(), Vector3(0, 0, 0.036)), size * 0.5 - Vector2(0.07, 0.07), col, _pictures * 5 + seed_value)
+	_pictures += 1
+
+
+## The painting itself, `h` = half its size: hills, a boat, a paper plane, flowers, a cat or a
+## town at night, in flat cut-paper shapes.
+func _painting(b: MeshBuilder, xf: Transform3D, h: Vector2, col: Color, pick: int) -> void:
+	var solid := _m("solid")
+	var face := Basis(Vector3.RIGHT, PI * 0.5)
+	var m := minf(h.x, h.y)
+	var rect := func(x0: float, y0: float, x1: float, y1: float, c: Color, layer: int) -> void:
+		var d := layer * 0.0025
+		b.quad(solid, xf * Vector3(x0 * h.x, y0 * h.y, d), xf * Vector3(x1 * h.x, y0 * h.y, d), xf * Vector3(x1 * h.x, y1 * h.y, d), xf * Vector3(x0 * h.x, y1 * h.y, d), c)
+	var disc := func(x: float, y: float, r: float, c: Color, layer: int) -> void:
+		b.cylinder(solid, xf * Transform3D(face, Vector3(x * h.x, y * h.y, layer * 0.0025 - 0.002)), r * m, r * m, 0.002, 18, c)
+	var tri := func(p: Vector2, q: Vector2, r: Vector2, c: Color, layer: int) -> void:
+		var d := layer * 0.0025
+		if (q - p).cross(r - p) < 0.0:
+			var tmp := q
+			q = r
+			r = tmp
+		b.tri(solid, xf * Vector3(p.x * h.x, p.y * h.y, d), xf * Vector3(q.x * h.x, q.y * h.y, d), xf * Vector3(r.x * h.x, r.y * h.y, d), c)
+	match pick % 6:
+		0:
+			rect.call(-1, -1, 1, 1, Color("#f7c98b"), 1)
+			disc.call(0.35, 0.25, 0.32, Color("#fff0b8"), 2)
+			tri.call(Vector2(-1, -0.45), Vector2(0.1, -0.45), Vector2(-0.45, 0.5), Color("#8a78b0"), 3)
+			tri.call(Vector2(-0.3, -0.45), Vector2(1, -0.45), Vector2(0.45, 0.25), Color("#a08cc0"), 4)
+			rect.call(-1, -1, 1, -0.4, Color("#6f9e4c"), 5)
+			rect.call(-1, -1, 1, -0.75, Color("#4f7f3f"), 6)
+		1:
+			rect.call(-1, -1, 1, 1, Color("#a8d8ee"), 1)
+			rect.call(-1, -1, 1, -0.3, Color("#3f86b8"), 2)
+			tri.call(Vector2(-0.05, -0.2), Vector2(-0.05, 0.75), Vector2(-0.6, -0.2), Color("#fffaf0"), 3)
+			tri.call(Vector2(0.05, -0.2), Vector2(0.05, 0.6), Vector2(0.45, -0.2), Color("#e8546a"), 3)
+			tri.call(Vector2(-0.6, -0.3), Vector2(0.55, -0.3), Vector2(0.0, -0.75), Color("#8a4a2a"), 4)
+			disc.call(0.7, 0.6, 0.2, Color("#ffe08a"), 2)
+		2:
+			rect.call(-1, -1, 1, 1, Color("#5a9bd6"), 1)
+			disc.call(-0.55, -0.4, 0.3, Color("#ffffff"), 2)
+			disc.call(-0.25, -0.5, 0.24, Color("#ffffff"), 2)
+			tri.call(Vector2(0.8, 0.55), Vector2(-0.6, 0.45), Vector2(-0.15, 0.1), Color("#fffaf0"), 3)
+			tri.call(Vector2(0.8, 0.55), Vector2(-0.15, 0.1), Vector2(-0.05, -0.35), Color("#dfe6ee"), 4)
+		3:
+			rect.call(-1, -1, 1, 1, col.lightened(0.35), 1)
+			rect.call(-1, -1, 1, -0.6, Color("#c9a27e"), 2)
+			tri.call(Vector2(-0.35, 0.0), Vector2(0.35, 0.0), Vector2(0.0, -1.3), Color("#2f6f8f"), 3)
+			rect.call(-0.24, -0.8, 0.24, -0.1, Color("#2f6f8f"), 3)
+			for k in 5:
+				var a := PI * (0.12 + 0.19 * k)
+				disc.call(cos(a) * 0.5, 0.15 + sin(a) * 0.4, 0.2, [Color("#e8546a"), Color("#f2a33a"), Color("#f7d046"), Color("#d76fb4"), Color("#e8546a")][k], 4 + k % 2)
+				disc.call(cos(a) * 0.5, 0.15 + sin(a) * 0.4, 0.07, Color("#fff4c4"), 6)
+		4:
+			rect.call(-1, -1, 1, 1, Color("#e9a58c"), 1)
+			disc.call(0.0, -0.75, 0.62, Color("#4a4640"), 2)
+			disc.call(0.0, 0.05, 0.42, Color("#4a4640"), 3)
+			for s in [-1.0, 1.0]:
+				tri.call(Vector2(s * 0.4 * m / h.x, 0.2), Vector2(s * 0.1 * m / h.x, 0.4), Vector2(s * 0.36 * m / h.x, 0.72), Color("#4a4640"), 3)
+				disc.call(s * 0.17 * m / h.x, 0.1, 0.08, Color("#ffe08a"), 4)
+			disc.call(0.0, -0.06, 0.05, Color("#ff9aa8"), 4)
+		_:
+			rect.call(-1, -1, 1, 1, Color("#2b3f74"), 1)
+			disc.call(0.5, 0.5, 0.22, Color("#fff1c4"), 2)
+			for k in 5:
+				var x0 := -1.0 + k * 0.4
+				var top: float = [-0.1, 0.2, -0.25, 0.05, -0.2][k]
+				rect.call(x0, -1, x0 + 0.4, top, [Color("#5b4a86"), Color("#46386e"), Color("#6a5592"), Color("#503f7a"), Color("#5b4a86")][k], 3)
+				rect.call(x0 + 0.08, top - 0.35, x0 + 0.17, top - 0.18, Color("#ffd87a"), 4)
+				rect.call(x0 + 0.23, top - 0.6, x0 + 0.32, top - 0.43, Color("#ffd87a"), 4)
 
 
 ## Small folded paper plane lying flat (tilt 0) or hanging.

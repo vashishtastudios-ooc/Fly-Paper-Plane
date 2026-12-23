@@ -1,6 +1,6 @@
 extends CanvasLayer
-## The Hangar: pick the plane's paper, trail and wing sticker. In the preview the plane flies
-## gentle figure-eights with the real trail (ribbons and particles), as in a flight.
+## The Hangar: pick the plane's design, paper, trail and wing sticker from picture cards. In the
+## big preview the plane circles slowly, so it shows from every side, with its real trail.
 ## Items unlock with ribbons earned across all flights.
 
 signal closed
@@ -19,7 +19,10 @@ var _flyer: Node3D
 var _trail: PlaneTrail
 var _body: BoxContainer
 var _options: VBoxContainer
-var _buttons := {}  # kind -> {id: Button}
+var _buttons := {}  # kind -> {id: HangarCard}
+var _tabs := {}  # kind -> Button
+var _pages := {}  # kind -> GridContainer
+var _page := "shape"
 var _t := 0.0
 
 
@@ -57,26 +60,47 @@ func _ready() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	TouchScroll.attach(scroll)
-	_body.add_child(scroll)
 	_options = VBoxContainer.new()
 	_options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_options.add_theme_constant_override("separation", 4)
-	scroll.add_child(_options)
+	_options.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_options.add_theme_constant_override("separation", 12)
+	_body.add_child(_options)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	_options.add_child(tabs)
+	_options.add_child(scroll)
+	# (A little room round the cards, so the ring round the chosen one isn't cut off.)
+	var page_box := MarginContainer.new()
+	page_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "top", "right", "bottom"]:
+		page_box.add_theme_constant_override("margin_" + side, 6)
+	scroll.add_child(page_box)
+	var tab_group := ButtonGroup.new()
 	for k in KINDS:
-		_options.add_child(UIKit.label(k[1], UIKit.display_font(), 30, UIKit.INK_DARK))
-		var flow := HFlowContainer.new()
-		flow.add_theme_constant_override("h_separation", 6)
-		flow.add_theme_constant_override("v_separation", 6)
-		_options.add_child(flow)
+		var kind: String = k[0]
+		var tab := _chip(k[1], tab_group)
+		tab.add_theme_font_override("font", UIKit.display_font())
+		tab.add_theme_font_size_override("font_size", 26)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(func(): _show_page(kind))
+		tabs.add_child(tab)
+		_tabs[kind] = tab
+		var grid := GridContainer.new()
+		grid.columns = 3
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 10)
+		page_box.add_child(grid)
+		_pages[kind] = grid
 		var group := ButtonGroup.new()
-		_buttons[k[0]] = {}
-		for it in Cosmetics.items(k[0]):
-			var b := _chip(it.name, group)
-			var kind: String = k[0]
+		_buttons[kind] = {}
+		for it in Cosmetics.items(kind):
+			var b := HangarCard.make(kind, it, group)
 			var id: String = it.id
 			b.pressed.connect(func(): _select(kind, id))
-			flow.add_child(b)
-			_buttons[k[0]][it.id] = b
+			grid.add_child(b)
+			_buttons[kind][it.id] = b
+	_show_page("shape")
 	var row := HBoxContainer.new()
 	v.add_child(row)
 	var hint := UIKit.label("Earn ribbons to unlock more. Looks only, the flight stays the same.", UIKit.body_font(), 16, UIKit.PENCIL)
@@ -95,6 +119,13 @@ func _ready() -> void:
 	row.add_child(done)
 	get_viewport().size_changed.connect(_layout)
 	visible = false
+
+
+func _show_page(kind: String) -> void:
+	_page = kind
+	for k in _pages:
+		(_pages[k] as Control).visible = k == kind
+		(_tabs[k] as Button).set_pressed_no_signal(k == kind)
 
 
 func _chip(text: String, group: ButtonGroup) -> Button:
@@ -147,10 +178,10 @@ func _build_preview() -> void:
 	var env := Environment.new()
 	# A golden-hour sky over distant hills (soft and hazy, so every trail still shows clearly).
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#5f97d4")
-	sky_mat.sky_horizon_color = Color("#f6d2ac")
-	sky_mat.ground_horizon_color = Color("#f6d2ac")
-	sky_mat.ground_bottom_color = Color("#9cc07a")
+	sky_mat.sky_top_color = Color("#2f6fb8")
+	sky_mat.sky_horizon_color = Color("#8fbbe0")
+	sky_mat.ground_horizon_color = Color("#8fbbe0")
+	sky_mat.ground_bottom_color = Color("#5f8f4a")
 	sky_mat.sun_angle_max = 20.0
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
@@ -159,31 +190,31 @@ func _build_preview() -> void:
 	env.sky = sky
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Color("#f6d8b8")
+	env.fog_light_color = Color("#8fb4d6")
 	env.fog_depth_begin = 45.0
 	env.fog_depth_end = 220.0
 	# Haze on the hills only: the sky keeps its blue.
 	env.fog_sky_affect = 0.0
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#f5d9bd")
-	env.ambient_light_energy = 0.7
+	env.ambient_light_color = Color("#cfe0f2")
+	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_viewport.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color("#ffd3a1")
-	sun.light_energy = 1.6
+	sun.light_energy = 1.15
 	sun.rotation = Vector3(-0.9, 0.6, 0)
 	_viewport.add_child(sun)
 	var cam := Camera3D.new()
 	cam.fov = 34.0
-	# Nearly level, so the sky fills the top of the view and the hills sit behind the plane.
-	var cam_pos := Vector3(0, 0.9, 5.6)
-	cam.transform = Transform3D(Basis.looking_at(Vector3(0, 0.25, 0) - cam_pos, Vector3.UP), cam_pos)
+	# Close to the plane and level with it, so it flies against the sky with the hills below.
+	var cam_pos := Vector3(0, -0.1, 3.05)
+	cam.transform = Transform3D(Basis.looking_at(Vector3(0, 0.08, 0) - cam_pos, Vector3.UP), cam_pos)
 	_viewport.add_child(cam)
 	_build_scenery()
-	# The plane flies figure-eights; the trail follows it exactly as in a flight.
+	# The plane circles slowly; the trail follows it exactly as in a flight.
 	_flyer = Node3D.new()
 	_flyer.name = "Flyer"
 	_viewport.add_child(_flyer)
@@ -203,6 +234,7 @@ func open() -> void:
 	_layout()
 	if not get_tree().process_frame.is_connected(_layout):
 		get_tree().process_frame.connect(_layout, CONNECT_ONE_SHOT)
+	_show_page("shape")
 	# Controllers: start on the selected plane design.
 	var sel: Button = _buttons.get("shape", {}).get(Game.cosmetics.get("shape", "dart"))
 	(sel if sel else _done).grab_focus()
@@ -225,16 +257,15 @@ func _refresh() -> void:
 	_ribbons_label.text = ("Test mode: all unlocked" if Game.unlock_all else "Ribbons earned: %d" % ribbons)
 	for kind in _buttons:
 		for id in _buttons[kind]:
-			var b: Button = _buttons[kind][id]
+			var b: HangarCard = _buttons[kind][id]
 			var req := Cosmetics.requirement(kind, id)
 			var unlocked := Cosmetics.is_unlocked(kind, id, ribbons)
 			b.disabled = not unlocked
-			var nm := ""
-			for it in Cosmetics.items(kind):
-				if it.id == id:
-					nm = it.name
-			b.text = nm if unlocked else "%s  (%d ribbons)" % [nm, req]
+			b.locked = not unlocked
+			b.need = req
+			b.paper = Game.cosmetics.paper
 			b.set_pressed_no_signal(Game.cosmetics.get(kind, "") == id)
+			b.queue_redraw()
 	Cosmetics.apply(_preview_plane, Game.cosmetics.paper, Game.cosmetics.sticker, Game.cosmetics.shape)
 	if _trail.style != Game.cosmetics.trail:
 		_trail.set_style(Game.cosmetics.trail)
@@ -250,16 +281,13 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_t += delta
-	# A figure-eight in front of the camera, banking into the turns.
-	var w := 0.95
-	var p := _eight(_t * w)
-	var ahead := _eight(_t * w + 0.05)
-	var further := _eight(_t * w + 0.1)
-	var dir := (ahead - p).normalized()
-	var turn := further - 2.0 * ahead + p
-	var bank := clampf(-dir.cross(turn).y * 260.0, -0.75, 0.75)
-	_flyer.position = p
-	_flyer.basis = Basis.looking_at(dir, Vector3.UP) * Basis(Vector3(0, 0, 1), bank)
+	# A slow, tight circle in front of the camera, leaning into the turn, so every side shows.
+	var a := _t * 0.8
+	var dir := Vector3(-sin(a), 0.08 * cos(a * 2.0), cos(a)).normalized()
+	# (The whole circle is tipped towards the camera, to look down on the wings.)
+	var tip := Basis(Vector3.RIGHT, 0.55)
+	_flyer.position = tip * Vector3(cos(a) * 0.26, 0.05 * sin(a * 2.0), sin(a) * 0.26) + Vector3(0, 0.1, 0)
+	_flyer.basis = tip * Basis.looking_at(dir, Vector3.UP) * Basis(Vector3(0, 0, 1), -0.34 + 0.06 * sin(_t * 1.3))
 	for c in _clouds:
 		c.position.x += delta * 2.0
 		if c.position.x > 70.0:
@@ -271,7 +299,7 @@ func _process(delta: float) -> void:
 func _build_scenery() -> void:
 	var b := MeshBuilder.new()
 	var grass := Mats.get_mat("solid")
-	var greens := [Color("#8fbf6a"), Color("#7aae5c"), Color("#a3c97a"), Color("#6f9e4c")]
+	var greens := [Color("#5f9a4a"), Color("#4c8740"), Color("#72a852"), Color("#477a3a")]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41
 	# Three rows of low hills well behind the plane, lighter (hazier) the further they are, with
@@ -323,10 +351,6 @@ func _build_scenery() -> void:
 		_clouds.append(c)
 
 
-func _eight(a: float) -> Vector3:
-	return Vector3(0.8 * sin(a), 0.1 * sin(2.0 * a + 0.6), 0.45 * sin(2.0 * a))
-
-
 func _layout() -> void:
 	var s := Settings.viewport_size()
 	var portrait := s.y > s.x
@@ -345,7 +369,7 @@ func _layout() -> void:
 		parent.add_child(nb)
 		parent.move_child(nb, idx)
 		_body = nb
-	_preview_box.custom_minimum_size = Vector2(0, 260) if portrait else Vector2(380, 250)
+	_preview_box.custom_minimum_size = Vector2(0, 330) if portrait else Vector2(430, 250)
 	var w := minf(s.x - 24.0, 1080.0)
 	var h := minf(s.y - 24.0, 660.0 if not portrait else 1180.0)
 	# Shrink to the wanted size even if an earlier measurement made the page grow.
