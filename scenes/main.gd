@@ -272,6 +272,7 @@ func _wire() -> void:
 		var gust: String = {"linden": "Whoosh, a draught! Lean into it", "snow": "Mountain wind! Lean into it"}.get(Game.level().map, "Sea breeze! Lean into it")
 		hud.tip(gust, 1.6))
 	plane.half_roll_done.connect(func(): hud.collect(plane.state.pos, cam, "roll", 50))
+	plane.close_call.connect(_on_close_call)
 	plane.landed.connect(_on_landed)
 	plane.skipped.connect(func(): hud.banner("Skip! Like a pebble", Color("#bfe3ff"), 0.9))
 	plane.crashed.connect(_on_crashed)
@@ -352,6 +353,18 @@ func _on_ring(p: Vector3) -> void:
 	hud.set_streak(_streak)
 	if _streak in [5, 10, 15, 20]:
 		hud.banner("%d in a row!" % _streak, UIKit.GOLD, 1.0)
+
+
+## Missed something by a whisker: a whoosh past the ears and a few points (ten a flight count).
+func _on_close_call(at: Vector3) -> void:
+	if _lessons or plane.close_calls > Game.CLOSE_MAX:
+		return
+	Audio.play("swish", 1.0, randf_range(0.95, 1.15))
+	cam.shake(0.12)
+	Settings.vibrate(15)
+	if free_flight:
+		return
+	hud.collect(at, cam, "close", Game.CLOSE_POINTS)
 
 
 func go_menu() -> void:
@@ -719,6 +732,7 @@ func _on_landed(info: Dictionary) -> void:
 		"rings": level.rings_passed,
 		"rolls": plane.rolls_done,
 		"bonus": level.bonus_points,
+		"close": mini(plane.close_calls, Game.CLOSE_MAX),
 		# Where on the target it landed (for the result card's little target drawing).
 		"offset": Vector2(info.position.x - data.pad_position.x, info.position.z - data.pad_position.z),
 	}

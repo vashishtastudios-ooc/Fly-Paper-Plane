@@ -181,8 +181,13 @@ static func landing_zones(radius: float) -> Vector2:
 	return Vector2(maxf(0.3, radius * 0.2), radius * 0.55)
 
 
+## Points for a near miss, and how many a flight can earn.
+const CLOSE_POINTS := 25
+const CLOSE_MAX := 10
+
+
 ## Returns the full landing score breakdown.
-## stats: {dist, radius, vertical_impact, speed, stars, stars_total, time, par, rings, rolls, bonus}
+## stats: {dist, radius, vertical_impact, speed, stars, stars_total, time, par, rings, rolls, bonus, close}
 ## Ribbons come from where the plane touched down (inner ring or bullseye 3, outer ring 2, edge 1;
 ## a really hard slam costs one). Everything else adds points.
 func compute_landing_score(stats: Dictionary) -> Dictionary:
@@ -209,7 +214,7 @@ func compute_landing_score(stats: Dictionary) -> Dictionary:
 	var time_bonus := maxi(0, roundi((stats.par - stats.time) * 10.0))
 	var ring_pts: int = stats.rings * 25
 	var roll_pts: int = stats.rolls * 50
-	var bonus_pts: int = stats.bonus
+	var bonus_pts: int = stats.bonus + stats.get("close", 0) * CLOSE_POINTS
 	var total := accuracy + bull_bonus + soft + stars_pts + time_bonus + ring_pts + roll_pts + bonus_pts
 
 	var ribbons: int = {"bullseye": 3, "inner": 3, "outer": 2, "edge": 1}[zone]

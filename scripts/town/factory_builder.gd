@@ -87,6 +87,10 @@ func build() -> void:
 	batcher.finalize()
 	_on_quality(Settings.quality)
 	_place_all(0.0)
+	var sounds := MachineSounds.new()
+	sounds.name = "MachineSounds"
+	sounds.machines = machines
+	add_child(sounds)
 	build_progress = 1.0
 	is_built = true
 	built.emit()

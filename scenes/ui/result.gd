@@ -135,7 +135,7 @@ func show_landing(score: Dictionary, stats: Dictionary, is_best: bool, has_next:
 	_row("Soft touchdown  (%d km/h)" % roundi(stats.speed * 3.6), str(score.soft))
 	_row("Stars  (%d of %d)" % [stats.stars, stats.stars_total], str(score.stars))
 	_row("Time bonus  (%.1f s, par %d)" % [stats.time, int(stats.par)], str(score.time_bonus))
-	var tricks := "Tricks  (rings %d, rolls %d%s)" % [stats.rings, stats.rolls, ", bridge ring" if stats.bonus > 0 else ""]
+	var tricks := "Tricks  (rings %d, rolls %d%s%s)" % [stats.rings, stats.rolls, ", close ones %d" % stats.close if stats.get("close", 0) > 0 else "", ", bridge ring" if stats.bonus > 0 else ""]
 	_row(tricks, str(score.tricks))
 	_row("Total", str(score.total), true)
 	_best.text = "New best!" if is_best else ""

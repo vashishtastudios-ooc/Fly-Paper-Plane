@@ -11,6 +11,8 @@ signal rising_air
 signal entered_thermal
 signal gust_used
 signal half_roll_done
+## Flew past something solid with only a sliver of air to spare.
+signal close_call(at: Vector3)
 signal landed(info: Dictionary)
 signal crashed(message: String, kind: String)
 signal skipped
@@ -188,6 +190,15 @@ var _bend_v := 0.0
 var _asym := 0.0
 var _flut := 0.0
 var _flex_t := 0.0
+## A near miss: when something solid was last this close, and for how long.
+const CLOSE := 0.6
+const CLOSE_WAIT := 1.4
+var close_calls := 0
+var _close_t := 0.0
+var _close_gone := 0.0
+var _close_wait := 0.0
+var _close_at := Vector3.ZERO
+var _close_query := PhysicsShapeQueryParameters3D.new()
 ## After a crash: scrunched up (0..1), tumbling down with `_fall_v` until it comes to rest.
 var _crumple := 0.0
 var _falling := false
@@ -215,6 +226,11 @@ func _ready() -> void:
 	_query.shape = sphere
 	_query.collision_mask = 1 | 2
 	_query.collide_with_areas = false
+	var around := SphereShape3D.new()
+	around.radius = collision_radius + CLOSE
+	_close_query.shape = around
+	_close_query.collision_mask = 1
+	_close_query.collide_with_areas = false
 	_build_trails()
 	_build_effects()
 	visible = false
@@ -304,6 +320,9 @@ func launch(pos: Vector3, yaw: float) -> void:
 	sharp_dir = 0.0
 	roll_hold = 0.0
 	flight_time = 0.0
+	close_calls = 0
+	_close_t = 0.0
+	_close_wait = 0.0
 	_roll_t = -1.0
 	_roll_wait = 0.0
 	_wob = 0.0
@@ -560,6 +579,30 @@ func _fly(dt: float) -> void:
 	if level:
 		level.process_flight(prev, state.pos)
 	_check_collisions(prev, prev_vy)
+	if mode == Mode.FLYING:
+		_watch_close_calls(dt)
+
+
+## Whizzing past something solid within a hand's breadth, and getting away with it. (Skimming
+## over a roof or the ground doesn't count, nor does flying along a wall.)
+func _watch_close_calls(dt: float) -> void:
+	_close_wait -= dt
+	_close_query.transform = Transform3D(Basis(), state.pos)
+	var info := get_world_3d().direct_space_state.get_rest_info(_close_query)
+	if not info.is_empty() and absf((info.normal as Vector3).y) < 0.75:
+		_close_t += dt
+		_close_gone = 0.0
+		_close_at = info.point
+		return
+	if _close_t <= 0.0:
+		return
+	_close_gone += dt
+	if _close_gone > 0.12:
+		if _close_t < 0.7 and _close_wait <= 0.0 and flight_time > 1.0 and state.v > 7.0:
+			_close_wait = CLOSE_WAIT
+			close_calls += 1
+			close_call.emit(_close_at)
+		_close_t = 0.0
 
 
 func _apply_transform() -> void:

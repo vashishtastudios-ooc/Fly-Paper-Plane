@@ -344,7 +344,7 @@ static func _thousands(n: int) -> String:
 ## sparkles). Its points fly into the score tag; without a score (lessons) they float instead.
 func collect(world_pos: Vector3, cam: Camera3D, kind: String, points: int, color := UIKit.GOLD) -> void:
 	var from := _from_screen(world_pos, cam)
-	var label := "+%d" % points
+	var label := ("Close one! +%d" if kind == "close" else "+%d") % points
 	match kind:
 		"ring":
 			_fly.add({"kind": "ring", "from": from, "target": _ring_icon if _ring_icon.visible else _target_pill,
@@ -379,9 +379,9 @@ func collect(world_pos: Vector3, cam: Camera3D, kind: String, points: int, color
 		return
 	var big := kind == "bonus"
 	# The points start off to the side of a ring or a star, never on top of what's coming next.
-	var off: Vector2 = {"ring": Vector2(78, 26), "star": Vector2(64, -30)}.get(kind, Vector2.ZERO)
+	var off: Vector2 = {"ring": Vector2(78, 26), "star": Vector2(64, -30), "close": Vector2(0, -20)}.get(kind, Vector2.ZERO)
 	_fly.add({"kind": "text", "text": label, "from": from + off,
-		"target": _score_tag, "color": color if big else UIKit.GOLD, "size": 38.0 if big else 22.0, "dur": 0.55,
+		"target": _score_tag, "color": color if big else UIKit.GOLD, "size": 38.0 if big else (28.0 if kind == "close" else 22.0), "dur": 0.9 if kind == "close" else 0.55,
 		"delay": 0.08 if kind in ["ring", "star"] else 0.0, "arrive": func(): _add_points(points)})
 
 

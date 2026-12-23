@@ -114,6 +114,11 @@ func play(sound: String, volume_db := 0.0, pitch := 1.0) -> void:
 	p.play()
 
 
+## A sound by name, for players of its own (null until it has been made).
+func stream(sound: String) -> AudioStream:
+	return _streams.get(sound) as AudioStream
+
+
 ## Wind follows the plane speed. Pass active=false to fade it out.
 func set_wind(speed: float, active: bool) -> void:
 	if not active:
@@ -200,6 +205,16 @@ func _synth_sfx() -> void:
 	out["roll"] = _wav(_whoosh(rng, 0.45, 0.1, 0.5, 0.55))
 	out["ruffle"] = _wav(_ruffle(rng))
 	out["wind"] = _wav(_wind_loop(rng), true)
+	out["swish"] = _wav(_whoosh(rng, 0.38, 0.12, 0.7, 1.0))
+	# The Toy Factory's machines (played in 3D by MachineSounds).
+	out["slam"] = _wav(_slam(rng))
+	out["clang"] = _wav(_mix([_bell([186.0, 431.0, 742.0, 1187.0, 1733.0], 0.8, 7.0, 0.3), _thud(rng, 150.0, 70.0, 0.25, 0.5)]))
+	out["thud"] = _wav(_thud(rng, 120.0, 48.0, 0.4, 0.9))
+	out["tock"] = _wav(_mix([_bell([620.0, 1490.0, 2310.0], 0.12, 42.0, 0.5), _thud(rng, 260.0, 150.0, 0.08, 0.35)]))
+	out["servo"] = _wav(_servo())
+	out["hum"] = _wav(_hum(), true)
+	out["belt"] = _wav(_belt_loop(rng), true)
+	out["fan"] = _wav(_fan_loop(rng), true)
 	var birds := []
 	for i in 4:
 		birds.append(_wav(_bird(rng)))
@@ -390,6 +405,96 @@ func _splash(rng: RandomNumberGenerator) -> PackedFloat32Array:
 			v += sin(ph) * (1.0 - bub_t / 0.08) * 0.15
 			bub_t += 1.0 / RATE
 		out[i] = v
+	return out
+
+
+## A falling low note with a puff of noise: something heavy coming down.
+func _thud(rng: RandomNumberGenerator, f0: float, f1: float, dur: float, amp: float) -> PackedFloat32Array:
+	var out := _buf(dur)
+	var ph := 0.0
+	var lp := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		var k := t / dur
+		ph += TAU * lerpf(f0, f1, sqrt(k)) / RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.2
+		out[i] = (sin(ph) * exp(-5.0 * k) + lp * exp(-14.0 * k) * 0.9) * minf(1.0, t * 500.0) * (1.0 - k) * amp
+	return out
+
+
+## A stamping press: a deep boom, a metal ring and a hiss of steam.
+func _slam(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var steam := _buf(0.7)
+	var lp := 0.0
+	for i in steam.size():
+		var t := float(i) / RATE
+		var x := rng.randf_range(-1.0, 1.0)
+		lp += (x - lp) * 0.35
+		steam[i] = (x - lp) * 0.2 * smoothstep(0.0, 0.06, t) * exp(-6.0 * t)
+	return _mix([_thud(rng, 110.0, 36.0, 0.55, 1.0), _bell([143.0, 337.0, 561.0, 913.0], 0.6, 9.0, 0.2), _delay(steam, 0.12)])
+
+
+## A robot arm's motor: a little rising and falling whine.
+func _servo() -> PackedFloat32Array:
+	var out := _buf(0.55)
+	var ph := 0.0
+	for i in out.size():
+		var k := float(i) / out.size()
+		ph += (260.0 + 240.0 * sin(PI * pow(k, 0.8))) / RATE
+		var saw := 2.0 * fposmod(ph, 1.0) - 1.0
+		out[i] = (saw * 0.35 + sin(TAU * ph * 2.0) * 0.4) * pow(sin(PI * k), 0.7) * 0.75
+	return out
+
+
+## A laser gate: a steady electric buzz (whole cycles in one second, so it loops cleanly).
+func _hum() -> PackedFloat32Array:
+	var out := _buf(1.0)
+	for i in out.size():
+		var t := float(i) / RATE
+		var v := 0.0
+		for h in [1, 2, 3, 5, 7]:
+			v += sin(TAU * 110.0 * h * t) / h
+		v += 0.35 * sin(TAU * 1320.0 * t) * (0.6 + 0.4 * sin(TAU * 9.0 * t)) * 0.5
+		out[i] = v * 0.2
+	return out
+
+
+## A conveyor belt: a low rumble with rollers clicking past.
+func _belt_loop(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var raw := _buf(2.4)
+	var lp := 0.0
+	var ck := 0.0
+	var every := int(RATE / 6.0)
+	for i in raw.size():
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.05
+		if i % every == 0:
+			ck = 1.0
+		ck *= 0.996
+		raw[i] = lp * 1.6 + sin(TAU * 840.0 * i / RATE) * ck * ck * 0.14
+	return _loopify(raw, 0.4)
+
+
+## A big fan: air chopped by its blades.
+func _fan_loop(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var raw := _buf(2.4)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in raw.size():
+		var chop := 0.35 + 0.65 * pow(0.5 + 0.5 * sin(TAU * 5.0 * i / RATE), 2.0)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.16
+		lp2 += (lp - lp2) * 0.02
+		raw[i] = (lp - lp2) * chop * 1.7
+	return _loopify(raw, 0.4)
+
+
+## Blends the end of a sound into its start, so it can loop without a click.
+func _loopify(raw: PackedFloat32Array, fade_s: float) -> PackedFloat32Array:
+	var fade := int(fade_s * RATE)
+	var n := raw.size() - fade
+	var out := raw.slice(0, n)
+	for i in fade:
+		var k := float(i) / fade
+		out[i] = raw[i] * k + raw[n + i] * (1.0 - k)
 	return out
 
 
